@@ -1,4 +1,3 @@
-
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +12,20 @@ class Settings(BaseSettings):
 
     GOOGLE_CLIENT_ID: str | None = None
     GOOGLE_MAPS_API_KEY: str | None = None
+    GOOGLE_PLACES_API_KEY: str | None = None
+
+    GEMINI_API_KEY: str | None = None
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+
+    # OpenStreetMap Overpass API
+    OVERPASS_URL: str = "https://overpass-api.de/api/interpreter"
+    PLACE_SEARCH_RADIUS_METERS: int = 25000
+    PLACE_SEARCH_TIMEOUT_SECONDS: int = 45
+    MAX_PLACES_PER_SEARCH: int = 100
+
+    # Geoapify Places API (fallback provider)
+    GEOAPIFY_API_KEY: str | None = None
+    GEOAPIFY_PLACES_LIMIT: int = 100
 
     SECRET_KEY: str
 
@@ -22,7 +35,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
         env_file_encoding="utf-8",
-        extra="ignore"
+        extra="ignore",
     )
 
 

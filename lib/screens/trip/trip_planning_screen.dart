@@ -70,7 +70,7 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
       ),
     );
 
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         selectedDate = picked;
       });
@@ -78,105 +78,130 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
   }
 
   // Generate trip and connect with FastAPI
- 
   Future<void> generateTrip() async {
-  if (isGenerating) return;
+    if (isGenerating) return;
 
-  if (!_formKey.currentState!.validate()) {
-    return;
-  }
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
 
-  if (selectedDate == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Please select your travel date.'),
-      ),
-    );
-    return;
-  }
-
-  if (selectedInterests.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Please select at least one interest.'),
-      ),
-    );
-    return;
-  }
-
-  final tripData = {
-    'starting_location': startingController.text.trim(),
-    'destination': destinationController.text.trim(),
-    'travel_date':
-        selectedDate!.toIso8601String().split('T').first,
-    'number_of_days': numberOfDays,
-    'travellers': travellers,
-    'budget': double.parse(budgetController.text.trim()),
-    'travel_style': travelStyle,
-    'interests': selectedInterests.toList(),
-  };
-
-  debugPrint('Sending Trip Data: $tripData');
-
-  setState(() {
-    isGenerating = true;
-  });
-
-  try {
-    // Send trip details to FastAPI.
-    final response = await apiService.post(
-      '/trips/generate',
-      tripData,
-    );
-
-    if (!mounted) return;
-
-    debugPrint('Backend Response: $response');
-
-    // Extract the itinerary from the response.
-    final itineraryData = response['itinerary'];
-
-    if (itineraryData is! Map) {
-      throw Exception(
-        'The server did not return a valid itinerary.',
+    if (selectedDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select your travel date.'),
+        ),
       );
+      return;
     }
 
-    final itinerary = Map<String, dynamic>.from(
-      itineraryData,
-    );
-
-    // Open the itinerary result screen.
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => ItineraryResultScreen(
-          itinerary: itinerary,
+    if (selectedInterests.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select at least one interest.'),
         ),
-      ),
-    );
-  } catch (e) {
-    if (!mounted) return;
+      );
+      return;
+    }
 
-    debugPrint('Trip Generation Error: $e');
+    final tripData = {
+      'starting_location': startingController.text.trim(),
+      'destination': destinationController.text.trim(),
+      'travel_date':
+          selectedDate!.toIso8601String().split('T').first,
+      'number_of_days': numberOfDays,
+      'travellers': travellers,
+      'budget': double.parse(budgetController.text.trim()),
+      'travel_style': travelStyle,
+      'interests': selectedInterests.toList(),
+    };
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          e.toString().replaceFirst('Exception: ', ''),
+    debugPrint('Sending Trip Data: $tripData');
+
+    setState(() {
+      isGenerating = true;
+    });
+
+    try {
+      // Send trip details to FastAPI.
+      final response = await apiService.post(
+        '/trips/generate',
+        tripData,
+      );
+
+      if (!mounted) return;
+
+      debugPrint('Backend Response: $response');
+
+      // Convert the backend response into a usable map.
+      final responseData =
+          Map<String, dynamic>.from(response);
+
+      // Extract the itinerary.
+      final itineraryData = responseData['itinerary'];
+
+      if (itineraryData is! Map) {
+        throw Exception(
+          'The server did not return a valid itinerary.',
+        );
+      }
+
+      final itinerary =
+          Map<String, dynamic>.from(itineraryData);
+
+      // Preserve the existing itinerary fields and attach
+      // the additional backend information.
+      //
+      // This allows the result screen to display discovered
+      // places, place discovery status and generation mode.
+
+      itinerary['recommendations'] =
+          responseData['recommendations'] ?? {};
+
+      itinerary['place_discovery'] =
+          responseData['place_discovery'] ?? {};
+
+      itinerary['generation_mode'] =
+          responseData['generation_mode'] ?? 'unknown';
+
+      itinerary['verified_locations'] =
+          responseData['verified_locations'] ?? {};
+
+      itinerary['trip'] =
+          responseData['trip'] ?? {};
+
+      itinerary['response_status'] =
+          responseData['status'] ?? 'unknown';
+
+      // Open the itinerary result screen.
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ItineraryResultScreen(
+            itinerary: itinerary,
+          ),
         ),
-        backgroundColor: Colors.red,
-      ),
-    );
-  } finally {
-    if (mounted) {
-      setState(() {
-        isGenerating = false;
-      });
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      debugPrint('Trip Generation Error: $e');
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e.toString().replaceFirst('Exception: ', ''),
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isGenerating = false;
+        });
+      }
     }
   }
-}
-
 
   @override
   Widget build(BuildContext context) {
@@ -411,7 +436,8 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
                   return FilterChip(
                     label: Text(interest),
                     selected: selected,
-                    selectedColor: primary.withValues(alpha: 0.15),
+                    selectedColor:
+                        primary.withValues(alpha: 0.15),
                     checkmarkColor: primary,
                     onSelected: (value) {
                       setState(() {
@@ -434,7 +460,6 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
                 child: ElevatedButton.icon(
                   onPressed:
                       isGenerating ? null : generateTrip,
-
                   icon: isGenerating
                       ? const SizedBox(
                           height: 20,
@@ -445,7 +470,6 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
                           ),
                         )
                       : const Icon(Icons.auto_awesome),
-
                   label: Text(
                     isGenerating
                         ? 'Sending Details...'
@@ -455,7 +479,6 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primary,
                     foregroundColor: Colors.white,
