@@ -1,14 +1,14 @@
 
-from datetime import date
 import logging
+from datetime import date, timedelta
 from typing import Any
 
 import httpx
-
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.config import settings
+from app.services.budget_service import calculate_budget_profile
 from app.services.itinerary_service import generate_itinerary
 from app.services.place_service import discover_places
 from app.services.recommendation_service import build_recommendations
@@ -18,317 +18,486 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/trips",
-    tags=["Trip Planning"]
+    tags=["Trips"],
 )
 
 
-class TripRequest(BaseModel):
-    starting_location: str = Field(min_length=2)
-    destination: str = Field(min_length=2)
-    travel_date: date
-    number_of_days: int = Field(ge=1, le=15)
-    travellers: int = Field(ge=1, le=10)
-    budget: float = Field(gt=0)
-    travel_style: str
-    interests: list[str]
+# ---------------------------------------------------------
+# REQUEST MODEL
+# ---------------------------------------------------------
 
+class TripRequest(BaseModel):
+
+    starting_location: str = Field(
+        min_length=2,
+        max_length=150,
+    )
+
+    destination: str = Field(
+        min_length=2,
+        max_length=150,
+    )
+
+    travel_date: date
+
+    number_of_days: int = Field(
+        ge=1,
+        le=15,
+    )
+
+    travellers: int = Field(
+        ge=1,
+        le=10,
+    )
+
+    budget: float = Field(
+        gt=0,
+        allow_inf_nan=False,
+    )
+
+    travel_style: str = Field(
+        min_length=2,
+        max_length=50,
+    )
+
+    interests: list[str] = Field(
+        min_length=1,
+    )
+
+
+# ---------------------------------------------------------
+# GEOAPIFY LOCATION VERIFICATION
+# ---------------------------------------------------------
 
 async def verify_indian_location(
     location: str,
-    field_name: str
+    field_name: str,
 ) -> dict[str, Any]:
 
-    if not settings.GOOGLE_MAPS_API_KEY:
-        logger.error(
-            "GOOGLE_MAPS_API_KEY is missing from backend settings."
-        )
+    api_key = getattr(
+        settings,
+        "GEOAPIFY_API_KEY",
+        None,
+    )
 
+    if not api_key:
         raise HTTPException(
-            status_code=503,
-            detail="Google Maps API key is not configured."
+            status_code=500,
+            detail=(
+                "Geoapify API key is not configured. "
+                "Please check the backend environment settings."
+            ),
         )
 
-    url = "https://maps.googleapis.com/maps/api/geocode/json"
+    url = "https://api.geoapify.com/v1/geocode/search"
 
     params = {
-        "address": location,
-        "region": "in",
-        "key": settings.GOOGLE_MAPS_API_KEY,
+        "text": location,
+        "filter": "countrycode:in",
+        "format": "json",
+        "limit": 5,
+        "lang": "en",
+        "apiKey": api_key,
     }
 
     try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
+
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(20.0),
+        ) as client:
 
             response = await client.get(
                 url,
-                params=params
+                params=params,
             )
 
             response.raise_for_status()
+
             data = response.json()
 
-    except httpx.HTTPStatusError as error:
-        logger.exception(
-            "Google Geocoding HTTP error. Status: %s",
-            error.response.status_code
+    except httpx.HTTPStatusError as exc:
+
+        status_code = exc.response.status_code
+
+        logger.error(
+            "Geoapify HTTP error for %s: %s",
+            field_name,
+            status_code,
         )
+
+        if status_code in (401, 403):
+            detail = (
+                "Geoapify authentication failed. "
+                "Check your API key."
+            )
+
+        elif status_code == 429:
+            detail = (
+                "Geoapify request limit reached. "
+                "Please try again later."
+            )
+
+        else:
+            detail = (
+                f"Unable to verify {field_name}. "
+                "Please try again later."
+            )
 
         raise HTTPException(
             status_code=503,
-            detail="Google Geocoding API returned an HTTP error."
+            detail=detail,
         )
 
     except httpx.RequestError:
-        logger.exception(
-            "Unable to connect to Google Geocoding API."
+
+        logger.error(
+            "Geoapify connection error for %s.",
+            field_name,
         )
 
         raise HTTPException(
             status_code=503,
             detail=(
-                "Unable to connect to Google location "
-                "verification service."
-            )
+                "Unable to connect to the location service. "
+                "Please try again."
+            ),
         )
 
-    except ValueError:
-        logger.exception(
-            "Google Geocoding returned an invalid response."
+    except ValueError as exc:
+
+        logger.error(
+            "Invalid Geoapify response: %s",
+            exc,
         )
 
         raise HTTPException(
             status_code=503,
-            detail=(
-                "Invalid response from Google location "
-                "verification service."
-            )
+            detail="Invalid response from location service.",
         )
 
-    google_status = data.get("status")
+    if not isinstance(data, dict):
+        raise HTTPException(
+            status_code=503,
+            detail="Invalid location service response.",
+        )
 
-    logger.info(
-        "Google Geocoding status for %s: %s",
-        field_name,
-        google_status
-    )
+    results = data.get("results", [])
 
-    if google_status == "ZERO_RESULTS":
+    if not isinstance(results, list) or not results:
         raise HTTPException(
             status_code=400,
             detail=(
-                f"Invalid {field_name}. "
-                "Please enter a valid location in India."
-            )
+                f"{field_name.capitalize()} could not be found. "
+                "Please enter a valid Indian city or location."
+            ),
         )
 
-    if google_status != "OK":
-        logger.error(
-            "Google Geocoding failed. Status: %s | Error: %s",
-            google_status,
-            data.get("error_message", "No additional error message")
-        )
+    for result in results:
 
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "Google location verification failed. "
-                f"Google status: {google_status}. "
-                "Check your backend terminal for details."
-            )
-        )
-
-    # Find an Indian result and extract its coordinates.
-    for result in data.get("results", []):
-
-        country_codes = []
-
-        for component in result.get("address_components", []):
-
-            if "country" in component.get("types", []):
-
-                country_codes.append(
-                    component.get("short_name", "").upper()
-                )
-
-        if "IN" not in country_codes:
+        if not isinstance(result, dict):
             continue
 
-        location_data = (
-            result.get("geometry", {}).get("location", {})
-        )
+        country_code = str(
+            result.get("country_code", "")
+        ).lower()
 
-        latitude = location_data.get("lat")
-        longitude = location_data.get("lng")
+        latitude = result.get("lat")
+        longitude = result.get("lon")
 
-        if latitude is None or longitude is None:
+        if country_code != "in":
             continue
 
-        logger.info(
-            "%s verified as an Indian location.",
-            field_name
-        )
+        try:
+            latitude = float(latitude)
+            longitude = float(longitude)
+        except (TypeError, ValueError):
+            continue
+
+        if not (
+            -90 <= latitude <= 90
+            and -180 <= longitude <= 180
+        ):
+            continue
 
         return {
             "verified": True,
             "formatted_address": result.get(
-                "formatted_address",
-                location
+                "formatted",
+                location,
             ),
             "latitude": latitude,
-            "longitude": longitude
+            "longitude": longitude,
+            "country_code": "IN",
+            "source": "Geoapify",
         }
-
-    # If Google found results but none were in India.
-    all_country_codes = []
-
-    for result in data.get("results", []):
-
-        for component in result.get("address_components", []):
-
-            if "country" in component.get("types", []):
-
-                all_country_codes.append(
-                    component.get("short_name", "").upper()
-                )
-
-    if all_country_codes and "IN" not in all_country_codes:
-
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"{field_name.capitalize()} must be within India. "
-                "TravelMind currently supports Indian locations only."
-            )
-        )
 
     raise HTTPException(
         status_code=400,
         detail=(
-            f"Could not identify the country for {field_name}. "
-            "Please enter a more specific location, "
-            "such as Pune, Maharashtra."
-        )
+            f"{field_name.capitalize()} must be a valid "
+            "location in India."
+        ),
     )
 
 
-@router.post("/generate")
-async def generate_trip(trip: TripRequest):
+# ---------------------------------------------------------
+# PLACE DISCOVERY
+# ---------------------------------------------------------
 
-    # Step 1: Verify starting location.
-    starting_location_data = await verify_indian_location(
-        trip.starting_location,
-        "starting location"
-    )
+async def get_destination_places(
+    latitude: float,
+    longitude: float,
+) -> dict[str, Any]:
 
-    # Step 2: Verify destination and obtain its coordinates.
-    destination_data = await verify_indian_location(
-        trip.destination,
-        "destination"
-    )
-
-    # Step 3: Generate itinerary using the existing Gemini service.
-    itinerary = await generate_itinerary(
-        starting_location=trip.starting_location,
-        destination=trip.destination,
-        travel_date=trip.travel_date,
-        number_of_days=trip.number_of_days,
-        travellers=trip.travellers,
-        budget=trip.budget,
-        travel_style=trip.travel_style,
-        interests=trip.interests
-    )
-
-    generation_mode = itinerary.get(
-        "generation_mode",
-        "rule_based_fallback"
-    )
-
-    # Step 4: Discover actual places around the destination.
-    # Place discovery is optional: its failure must not stop trip generation.
     try:
 
-        place_result = await discover_places(
-            latitude=destination_data["latitude"],
-            longitude=destination_data["longitude"]
+        result = await discover_places(
+            latitude=latitude,
+            longitude=longitude,
         )
+
+        if not isinstance(result, dict):
+            logger.warning(
+                "Place discovery returned an invalid response."
+            )
+
+            return {
+                "status": "unavailable",
+                "source": "Unknown",
+                "total_found": 0,
+                "places": [],
+                "message": (
+                    "Place discovery returned an invalid response."
+                ),
+            }
+
+        places = result.get("places", [])
+
+        if not isinstance(places, list):
+            places = []
+
+        result["places"] = places
+
+        result.setdefault(
+            "status",
+            "success" if places else "unavailable",
+        )
+
+        result.setdefault(
+            "total_found",
+            len(places),
+        )
+
+        result.setdefault(
+            "source",
+            "Unknown",
+        )
+
+        return result
 
     except Exception:
-        logger.exception(
-            "Unexpected error during place discovery for %s.",
-            trip.destination
+
+        logger.error(
+            "Destination place discovery failed.",
         )
 
-        place_result = {
+        return {
             "status": "unavailable",
-            "source": "OpenStreetMap",
-            "total_places": 0,
-            "search_radius_meters": 20000,
+            "source": "Unknown",
+            "total_found": 0,
             "places": [],
             "message": (
-                "Place discovery is temporarily unavailable. "
-                "Your itinerary was generated successfully."
+                "Real-place discovery is temporarily unavailable. "
+                "The AI itinerary can still be displayed."
             ),
         }
 
-    places = place_result.get("places", [])
 
-    # Step 5: Organise places and calculate budget context.
-    recommendations = build_recommendations(
-        places=places,
-        budget=trip.budget,
-        travellers=trip.travellers,
-        number_of_days=trip.number_of_days,
-        interests=trip.interests
-    )
+# ---------------------------------------------------------
+# GENERATE TRIP
+# ---------------------------------------------------------
+
+@router.post("/generate")
+async def generate_trip(
+    request: TripRequest,
+):
 
     logger.info(
-        "Trip generated for %s. "
-        "Itinerary mode: %s. "
-        "Places found: %s. "
-        "Place discovery status: %s.",
-        trip.destination,
-        generation_mode,
-        len(places),
-        place_result.get("status")
+        "Trip generation requested: %s to %s",
+        request.starting_location,
+        request.destination,
     )
 
-    # Step 6: Return trip, itinerary and place recommendations.
-    return {
+    # -----------------------------------------------------
+    # 1. VERIFY STARTING LOCATION
+    # -----------------------------------------------------
+
+    starting_location = await verify_indian_location(
+        request.starting_location,
+        "starting location",
+    )
+
+    # -----------------------------------------------------
+    # 2. VERIFY DESTINATION
+    # -----------------------------------------------------
+
+    destination = await verify_indian_location(
+        request.destination,
+        "destination",
+    )
+
+    # -----------------------------------------------------
+    # 3. CALCULATE GROUP BUDGET
+    # -----------------------------------------------------
+
+    try:
+
+        budget_analysis = calculate_budget_profile(
+            total_budget=request.budget,
+            travellers=request.travellers,
+            number_of_days=request.number_of_days,
+        )
+
+    except ValueError as exc:
+
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
+
+    # -----------------------------------------------------
+    # 4. GENERATE AI ITINERARY
+    # -----------------------------------------------------
+
+    try:
+
+        itinerary = await generate_itinerary(
+            starting_location=request.starting_location,
+            destination=request.destination,
+            travel_date=request.travel_date,
+            number_of_days=request.number_of_days,
+            travellers=request.travellers,
+            budget=request.budget,
+            travel_style=request.travel_style,
+            interests=request.interests,
+        )
+
+    except Exception as exc:
+
+        logger.exception(
+            "Itinerary generation failed: %s",
+            exc,
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Unable to generate the trip itinerary. "
+                "Please try again."
+            ),
+        )
+
+    # -----------------------------------------------------
+    # 5. DISCOVER REAL PLACES
+    # -----------------------------------------------------
+
+    place_discovery = await get_destination_places(
+        latitude=destination["latitude"],
+        longitude=destination["longitude"],
+    )
+
+    discovered_places = place_discovery.get(
+        "places",
+        [],
+    )
+
+    # -----------------------------------------------------
+    # 6. BUILD RECOMMENDATIONS
+    # -----------------------------------------------------
+
+    try:
+
+        recommendations = build_recommendations(
+            places=discovered_places,
+            budget=request.budget,
+            travellers=request.travellers,
+            number_of_days=request.number_of_days,
+            interests=request.interests,
+        )
+
+    except Exception as exc:
+
+        logger.exception(
+            "Recommendation generation failed: %s",
+            exc,
+        )
+
+        recommendations = {
+            "status": "unavailable",
+            "total_recommendations": 0,
+            "categories": {},
+            "daily_recommendations": [],
+            "message": (
+                "Place recommendations are temporarily unavailable."
+            ),
+        }
+
+    # -----------------------------------------------------
+    # 7. TRIP INFORMATION
+    # -----------------------------------------------------
+
+    trip_information = {
+        "starting_location": request.starting_location,
+        "destination": request.destination,
+        "travel_date": request.travel_date.isoformat(),
+        "return_date": (
+                request.travel_date
+                + timedelta(days=request.number_of_days - 1)
+            ).isoformat(),
+        "number_of_days": request.number_of_days,
+        "travellers": request.travellers,
+        "budget": request.budget,
+        "currency": "INR",
+        "travel_style": request.travel_style,
+        "interests": request.interests,
+    }
+
+    # -----------------------------------------------------
+    # 8. COMPLETE API RESPONSE
+    # -----------------------------------------------------
+
+    response = {
         "status": "success",
 
         "message": (
             "Your trip itinerary has been generated successfully!"
         ),
 
-        "generation_mode": generation_mode,
+        "generation_mode": itinerary.get(
+            "generation_mode",
+            "rule_based_fallback",
+        ),
 
-        "trip": {
-            "starting_location": trip.starting_location,
-            "destination": trip.destination,
-            "travel_date": trip.travel_date.isoformat(),
-            "number_of_days": trip.number_of_days,
-            "travellers": trip.travellers,
-            "budget": trip.budget,
-            "travel_style": trip.travel_style,
-            "interests": trip.interests
-        },
+        "trip": trip_information,
 
         "verified_locations": {
-            "starting_location": starting_location_data,
-            "destination": destination_data
+            "starting_location": starting_location,
+            "destination": destination,
         },
+
+        "budget_analysis": budget_analysis,
 
         "itinerary": itinerary,
 
-        "place_discovery": {
-            "status": place_result.get("status"),
-            "source": place_result.get("source"),
-            "total_places": place_result.get("total_places", 0),
-            "search_radius_meters": place_result.get(
-                "search_radius_meters"
-            ),
-            "message": place_result.get("message"),
-        },
+        "place_discovery": place_discovery,
 
-        "recommendations": recommendations
+        "recommendations": recommendations,
     }
+
+    logger.info(
+        "Trip generated successfully. Mode: %s, Places: %s",
+        response["generation_mode"],
+        place_discovery.get("total_found", 0),
+    )
+
+    return response

@@ -1,7 +1,8 @@
-
+import asyncio
 import json
 import logging
 from datetime import date, timedelta
+from typing import Any
 
 import httpx
 
@@ -11,81 +12,118 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
-# General activity suggestions.
-# These are not verified attractions or specific places.
+# ---------------------------------------------------------
+# GENERAL ACTIVITY SUGGESTIONS
+# These are generic suggestions, not verified places.
+# ---------------------------------------------------------
+
 INTEREST_ACTIVITIES = {
     "nature": {
-        "morning": "Explore a nearby natural attraction or scenic viewpoint.",
-        "afternoon": "Spend time in a garden, nature area, or peaceful outdoor location.",
-        "evening": "Enjoy a relaxed nature walk and capture photographs."
+        "morning": "Explore a natural attraction or green space.",
+        "afternoon": "Enjoy a nature walk and scenic surroundings.",
+        "evening": "Relax in a peaceful outdoor location.",
     },
     "adventure": {
-        "morning": "Explore an outdoor adventure activity suitable for your location.",
-        "afternoon": "Plan an adventure experience with a local activity provider.",
-        "evening": "Relax after your activities and explore the local area."
+        "morning": "Explore an adventure activity suitable for the destination.",
+        "afternoon": "Enjoy an outdoor experience or local activity.",
+        "evening": "Relax after your day's activities.",
     },
     "beaches": {
-        "morning": "Visit a nearby beach and enjoy the coastal surroundings.",
-        "afternoon": "Explore beachside activities and local coastal attractions.",
-        "evening": "Enjoy the sunset at a suitable public beach."
+        "morning": "Explore a nearby beach.",
+        "afternoon": "Enjoy beach activities and coastal scenery.",
+        "evening": "Enjoy the coastal sunset.",
     },
     "culture": {
-        "morning": "Explore a local heritage site or cultural attraction.",
-        "afternoon": "Discover local history, architecture, and traditions.",
-        "evening": "Experience a cultural performance or local neighbourhood."
+        "morning": "Explore local heritage and cultural attractions.",
+        "afternoon": "Discover local traditions and architecture.",
+        "evening": "Experience local culture and surroundings.",
     },
     "food": {
-        "morning": "Try a popular local breakfast and regional specialities.",
-        "afternoon": "Explore local food markets and traditional dishes.",
-        "evening": "Enjoy dinner at a local restaurant."
+        "morning": "Try a local breakfast.",
+        "afternoon": "Explore regional food and local cuisine.",
+        "evening": "Enjoy dinner featuring local specialities.",
     },
     "shopping": {
-        "morning": "Explore local markets and shopping streets.",
-        "afternoon": "Visit local shops for regional products and souvenirs.",
-        "evening": "Enjoy an evening market or shopping area."
-    }
+        "morning": "Explore local markets.",
+        "afternoon": "Discover regional products and shopping areas.",
+        "evening": "Enjoy a relaxed shopping experience.",
+    },
 }
 
+
+# ---------------------------------------------------------
+# TRAVEL STYLE SUGGESTIONS
+# ---------------------------------------------------------
 
 STYLE_SUGGESTIONS = {
-    "adventure": "Keep an active schedule and allow time for outdoor experiences.",
-    "relaxation": "Keep the schedule light and leave enough time to rest.",
-    "relaxed": "Keep the schedule light and leave enough time to rest.",
-    "budget": "Prefer affordable activities, public transport, and budget-friendly meals.",
-    "luxury": "Consider comfortable transport, premium experiences, and quality dining.",
-    "family": "Prefer family-friendly activities and allow breaks between visits.",
-    "cultural": "Give more time to heritage sites, local traditions, and cultural experiences."
+    "adventure": "Include active outdoor experiences and exploration.",
+    "relaxation": "Maintain a comfortable pace with sufficient rest.",
+    "relaxed": "Maintain a comfortable pace with sufficient rest.",
+    "budget": "Prefer economical activities and low-cost experiences.",
+    "luxury": "Prioritise premium experiences and comfortable activities.",
+    "family": "Prefer family-friendly activities and comfortable schedules.",
+    "cultural": "Prioritise heritage, local culture and traditions.",
+    "solo": "Include flexible activities suitable for an individual traveller.",
 }
 
 
-def _normalise_interests(interests: list[str]) -> list[str]:
-    selected = [
-        interest.strip().lower()
-        for interest in interests
-        if isinstance(interest, str) and interest.strip()
-    ]
+# ---------------------------------------------------------
+# BASIC HELPERS
+# ---------------------------------------------------------
 
-    selected = [
-        interest
-        for interest in selected
-        if interest in INTEREST_ACTIVITIES
-    ]
+def _normalise_interests(
+    interests: list[str] | None,
+) -> list[str]:
 
-    return selected or ["nature", "culture", "food"]
+    normalised = []
+
+    for interest in interests or []:
+        value = str(interest).strip().lower()
+
+        value = value.replace("-", "_").replace(" ", "_")
+
+        if value in INTEREST_ACTIVITIES:
+            if value not in normalised:
+                normalised.append(value)
+
+    if not normalised:
+        normalised = ["nature", "culture", "food"]
+
+    return normalised
 
 
-def _get_style_suggestion(travel_style: str) -> str:
-    normalized_style = (
-        travel_style.strip().lower()
-        if isinstance(travel_style, str)
-        else ""
+def _safe_text(
+    value: Any,
+    default: str = "",
+) -> str:
+
+    if value is None:
+        return default
+
+    result = str(value).strip()
+
+    return result if result else default
+
+
+def _get_activity_for_interest(
+    interest: str,
+    time_of_day: str,
+) -> str:
+
+    activity = INTEREST_ACTIVITIES.get(
+        interest,
+        INTEREST_ACTIVITIES["nature"],
     )
 
-    return STYLE_SUGGESTIONS.get(
-        normalized_style,
-        "Balance sightseeing, activities, meals, and rest."
+    return activity.get(
+        time_of_day,
+        "Enjoy a local experience.",
     )
 
+
+# ---------------------------------------------------------
+# RULE-BASED FALLBACK ITINERARY
+# ---------------------------------------------------------
 
 def _build_base_itinerary(
     starting_location: str,
@@ -95,56 +133,72 @@ def _build_base_itinerary(
     travellers: int,
     budget: float,
     travel_style: str,
-    interests: list[str]
-) -> dict:
+    interests: list[str],
+) -> dict[str, Any]:
 
     selected_interests = _normalise_interests(interests)
-    style_suggestion = _get_style_suggestion(travel_style)
+
+    style = _safe_text(
+        travel_style,
+        "relaxation",
+    ).lower()
+
+    style_suggestion = STYLE_SUGGESTIONS.get(
+        style,
+        "Enjoy a balanced combination of activities and relaxation.",
+    )
 
     daily_plan = []
 
     for day_number in range(1, number_of_days + 1):
-        interest = selected_interests[
+
+        current_date = travel_date + timedelta(
+            days=day_number - 1
+        )
+
+        first_interest = selected_interests[
             (day_number - 1) % len(selected_interests)
         ]
 
-        activities = INTEREST_ACTIVITIES[interest]
-        current_date = travel_date + timedelta(days=day_number - 1)
+        second_interest = selected_interests[
+            day_number % len(selected_interests)
+        ]
+
+        morning = _get_activity_for_interest(
+            first_interest,
+            "morning",
+        )
+
+        afternoon = _get_activity_for_interest(
+            second_interest,
+            "afternoon",
+        )
+
+        evening = _get_activity_for_interest(
+            first_interest,
+            "evening",
+        )
 
         daily_plan.append({
             "day": day_number,
             "date": current_date.isoformat(),
-            "theme": interest.capitalize(),
-            "morning": activities["morning"],
-            "afternoon": activities["afternoon"],
-            "evening": activities["evening"],
-            "travel_tip": style_suggestion
+            "title": f"Day {day_number} in {destination}",
+            "morning": morning,
+            "afternoon": afternoon,
+            "evening": evening,
+            "activities": [
+                morning,
+                afternoon,
+                evening,
+            ],
+            "travel_tip": style_suggestion,
+            "estimated_daily_budget": round(
+                budget / number_of_days,
+                2,
+            ),
         })
 
-    # Budget is the total budget for the entire group.
-    budget_percentages = {
-        "accommodation": 0.35,
-        "food": 0.25,
-        "transport": 0.25,
-        "activities_and_other": 0.15
-    }
-
-    budget_allocation = {
-        category: round(budget * percentage, 2)
-        for category, percentage in budget_percentages.items()
-    }
-
-    allocated_total = sum(budget_allocation.values())
-
-    budget_allocation["activities_and_other"] = round(
-        budget_allocation["activities_and_other"]
-        + budget
-        - allocated_total,
-        2
-    )
-
     return {
-        "title": f"{number_of_days}-Day Trip to {destination}",
         "starting_location": starting_location,
         "destination": destination,
         "travel_date": travel_date.isoformat(),
@@ -153,39 +207,45 @@ def _build_base_itinerary(
         ).isoformat(),
         "number_of_days": number_of_days,
         "travellers": travellers,
+        "total_budget": round(budget, 2),
+        "currency": "INR",
         "travel_style": travel_style,
         "interests": selected_interests,
-        "daily_plan": daily_plan,
         "budget_plan": {
-            "currency": "INR",
-            "budget_scope": "Total budget for all travellers",
             "total_budget": round(budget, 2),
-            "allocation": budget_allocation
+            "allocation": {
+                "accommodation": round(budget * 0.35, 2),
+                "food": round(budget * 0.25, 2),
+                "transport": round(budget * 0.25, 2),
+                "activities_and_other": round(
+                    budget * 0.15,
+                    2,
+                ),
+            },
         },
-        "generation_mode": "rule_based_fallback",
+        "daily_plan": daily_plan,
         "important_note": (
-            "This itinerary contains general activity suggestions, "
-            "not verified destination attractions. Check local availability, "
-            "safety, opening hours, and prices before travel. "
-            "Budget allocations are planning estimates, not confirmed costs."
-        )
+            "This is a general fallback itinerary. "
+            "Activity descriptions are suggestions and are not "
+            "verified attractions, bookings, opening hours or prices. "
+            "Check the separate place recommendations for discovered locations."
+        ),
+        "generation_mode": "rule_based_fallback",
     }
 
 
-def _extract_json_response(generated_text: str) -> dict:
-    """
-    Extract JSON safely from Gemini's response.
+# ---------------------------------------------------------
+# EXTRACT JSON FROM GEMINI RESPONSE
+# ---------------------------------------------------------
 
-    Handles:
-    - Normal JSON responses.
-    - JSON wrapped in Markdown code fences.
-    - Extra text before or after a JSON object.
-    """
+def _extract_json_response(
+    response_text: str,
+) -> dict[str, Any]:
 
-    if not generated_text or not generated_text.strip():
+    text = response_text.strip()
+
+    if not text:
         raise ValueError("Gemini returned an empty response.")
-
-    text = generated_text.strip()
 
     # Remove Markdown code fences if present.
     if text.startswith("```"):
@@ -194,292 +254,349 @@ def _extract_json_response(generated_text: str) -> dict:
         if lines and lines[0].startswith("```"):
             lines = lines[1:]
 
-        if lines and lines[-1].strip().startswith("```"):
+        if lines and lines[-1].strip() == "```":
             lines = lines[:-1]
 
         text = "\n".join(lines).strip()
 
-    # First try parsing the complete response.
-    try:
-        result = json.loads(text)
+    # Extract the first JSON object.
+    start = text.find("{")
+    end = text.rfind("}")
 
-        if isinstance(result, dict):
-            return result
+    if start == -1 or end == -1 or end <= start:
+        raise ValueError(
+            "Gemini response did not contain valid JSON."
+        )
 
-    except json.JSONDecodeError:
-        pass
+    parsed = json.loads(text[start:end + 1])
 
-    # If Gemini added extra text, extract the JSON object.
-    start_index = text.find("{")
-    end_index = text.rfind("}")
+    if not isinstance(parsed, dict):
+        raise ValueError(
+            "Gemini response must be a JSON object."
+        )
 
-    if start_index == -1 or end_index == -1:
-        raise ValueError("Gemini response does not contain valid JSON.")
-
-    json_text = text[start_index:end_index + 1]
-
-    result = json.loads(json_text)
-
-    if not isinstance(result, dict):
-        raise ValueError("Gemini JSON response must be an object.")
-
-    return result
+    return parsed
 
 
-def _get_fallback_day_activity(
-    interest: str,
-    field: str
-) -> str:
-    """
-    Return a safe general activity when Gemini omits a field.
-    These suggestions are not verified places.
-    """
-
-    activities = INTEREST_ACTIVITIES.get(
-        interest,
-        INTEREST_ACTIVITIES["nature"]
-    )
-
-    return activities[field]
-
+# ---------------------------------------------------------
+# NORMALISE GEMINI DAILY PLAN
+# ---------------------------------------------------------
 
 def _normalise_daily_plan_item(
-    item: dict,
-    index: int,
+    item: dict[str, Any],
+    day_number: int,
     travel_date: date,
-    interests: list[str],
-    style_suggestion: str
-) -> dict:
-    """
-    Normalise one Gemini day.
+    destination: str,
+    budget: float,
+) -> dict[str, Any]:
 
-    Missing or empty fields are filled with general suggestions
-    instead of rejecting the entire AI-generated itinerary.
-    """
+    current_date = travel_date + timedelta(
+        days=day_number - 1
+    )
 
-    interest = interests[index % len(interests)]
+    fallback_title = f"Day {day_number} in {destination}"
 
-    theme = item.get("theme")
-    morning = item.get("morning")
-    afternoon = item.get("afternoon")
-    evening = item.get("evening")
-    travel_tip = item.get("travel_tip")
+    morning = _safe_text(
+        item.get("morning"),
+        "Explore the destination at a comfortable pace.",
+    )
 
-    # Use safe defaults when Gemini omits or returns empty fields.
-    if not isinstance(theme, str) or not theme.strip():
-        theme = interest.capitalize()
+    afternoon = _safe_text(
+        item.get("afternoon"),
+        "Enjoy a local activity or attraction.",
+    )
 
-    if not isinstance(morning, str) or not morning.strip():
-        morning = _get_fallback_day_activity(
-            interest,
-            "morning"
-        )
+    evening = _safe_text(
+        item.get("evening"),
+        "Relax and enjoy the local surroundings.",
+    )
 
-    if not isinstance(afternoon, str) or not afternoon.strip():
-        afternoon = _get_fallback_day_activity(
-            interest,
-            "afternoon"
-        )
+    activities = item.get("activities")
 
-    if not isinstance(evening, str) or not evening.strip():
-        evening = _get_fallback_day_activity(
-            interest,
-            "evening"
-        )
+    if not isinstance(activities, list):
+        activities = [
+            morning,
+            afternoon,
+            evening,
+        ]
 
-    if not isinstance(travel_tip, str) or not travel_tip.strip():
-        travel_tip = style_suggestion
+    activities = [
+        str(activity).strip()
+        for activity in activities
+        if activity is not None and str(activity).strip()
+    ]
 
-    current_date = travel_date + timedelta(days=index)
+    if not activities:
+        activities = [
+            morning,
+            afternoon,
+            evening,
+        ]
 
     return {
-        "day": index + 1,
+        "day": day_number,
         "date": current_date.isoformat(),
-        "theme": theme.strip(),
-        "morning": morning.strip(),
-        "afternoon": afternoon.strip(),
-        "evening": evening.strip(),
-        "travel_tip": travel_tip.strip()
+        "title": _safe_text(
+            item.get("title"),
+            fallback_title,
+        ),
+        "morning": morning,
+        "afternoon": afternoon,
+        "evening": evening,
+        "activities": activities,
+        "travel_tip": _safe_text(
+            item.get("travel_tip"),
+            "Check local conditions and opening hours before visiting.",
+        ),
+        "estimated_daily_budget": round(
+            budget / max(1, int(item.get("day", day_number) or day_number)
+                         if False else 1),
+            2,
+        ) if False else round(budget, 2),
     }
 
 
+# ---------------------------------------------------------
+# GEMINI ITINERARY GENERATION
+# ---------------------------------------------------------
+
 async def _generate_with_gemini(
-    destination: str,
     starting_location: str,
+    destination: str,
     travel_date: date,
     number_of_days: int,
     travellers: int,
     budget: float,
     travel_style: str,
-    interests: list[str]
-) -> list[dict]:
+    interests: list[str],
+) -> list[dict[str, Any]]:
 
-    if not settings.GEMINI_API_KEY:
-        raise ValueError("Gemini API key is not configured.")
-
-    model = settings.GEMINI_MODEL or "gemini-3.5-flash-lite"
-
-    url = (
-        "https://generativelanguage.googleapis.com/"
-        f"v1beta/models/{model}:generateContent"
+    api_key = getattr(
+        settings,
+        "GEMINI_API_KEY",
+        None,
     )
 
-    headers = {
-        "x-goog-api-key": settings.GEMINI_API_KEY,
-        "Content-Type": "application/json"
-    }
+    if not api_key:
+        raise ValueError(
+            "Gemini API key is not configured."
+        )
 
-    selected_interests = _normalise_interests(interests)
+    model = getattr(
+        settings,
+        "GEMINI_MODEL",
+        "gemini-3.5-flash-lite",
+    )
+
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model}:generateContent"
+    )
 
     prompt = f"""
-You are TravelMind, an AI travel itinerary assistant.
+You are TravelMind, an AI travel itinerary planner.
 
-Create a practical day-wise travel activity plan using these details:
+Create a practical travel itinerary.
 
+TRIP DETAILS:
 Starting location: {starting_location}
-Destination: {destination}, India
-Travel date: {travel_date.isoformat()}
+Destination: {destination}
+Travel start date: {travel_date.isoformat()}
 Number of days: {number_of_days}
-Number of travellers: {travellers}
-Total group budget in INR: {budget}
+Travellers: {travellers}
+Total group budget: INR {budget}
 Travel style: {travel_style}
-Interests: {", ".join(selected_interests)}
+Selected interests: {", ".join(interests)}
 
-Requirements:
-1. Create exactly {number_of_days} daily plans.
-2. EVERY day MUST contain all these fields:
-   theme, morning, afternoon, evening, travel_tip.
-3. Morning, afternoon and evening must each contain a useful activity.
-4. Never leave any field empty.
-5. Personalise activities according to the destination, interests and travel style.
-6. Consider the total group budget, number of travellers and trip duration.
-7. Do not create an excessively packed schedule.
-8. Include a practical travel tip for every day.
-9. Do not invent exact attraction names, restaurant names, hotel names,
-   ratings, addresses, opening hours or prices.
-10. Do not claim that any place has been verified.
-11. Return valid JSON only. Do not include Markdown or code fences.
+REQUIREMENTS:
 
-Return this exact JSON structure:
+1. Generate exactly {number_of_days} days.
+2. Follow the requested travel date.
+3. Consider the total budget for all travellers.
+4. Consider the selected interests and travel style.
+5. Divide activities into morning, afternoon and evening.
+6. Keep the schedule practical and comfortable.
+7. Avoid repetitive activities.
+8. Do not invent specific attraction names.
+9. Do not invent restaurant or hotel names.
+10. Do not invent ratings, review counts, prices or addresses.
+11. Do not invent opening hours or booking availability.
+12. Use general activity descriptions when verified place information is unavailable.
+13. Provide useful travel tips.
+14. Return only valid JSON.
+
+RESPONSE FORMAT:
+
 {{
   "daily_plan": [
     {{
       "day": 1,
-      "theme": "Day theme",
-      "morning": "Morning activity",
-      "afternoon": "Afternoon activity",
-      "evening": "Evening activity",
+      "title": "Day 1",
+      "morning": "Activity description",
+      "afternoon": "Activity description",
+      "evening": "Activity description",
+      "activities": [
+        "Activity 1",
+        "Activity 2",
+        "Activity 3"
+      ],
       "travel_tip": "Useful travel tip"
     }}
   ]
 }}
-
-Create exactly {number_of_days} objects inside daily_plan.
 """
 
     payload = {
         "contents": [
             {
                 "parts": [
-                    {"text": prompt}
+                    {
+                        "text": prompt,
+                    }
                 ]
             }
         ],
         "generationConfig": {
             "temperature": 0.3,
             "maxOutputTokens": 4000,
-            "responseMimeType": "application/json"
-        }
+            "responseMimeType": "application/json",
+        },
     }
 
-    async with httpx.AsyncClient(timeout=75.0) as client:
-        response = await client.post(
-            url,
-            headers=headers,
-            json=payload
-        )
+    timeout = httpx.Timeout(
+        connect=15.0,
+        read=75.0,
+        write=15.0,
+        pool=10.0,
+    )
 
-    if response.status_code != 200:
-        # Never log request headers or the API key.
-        logger.error(
-            "Gemini API returned HTTP status %s: %s",
-            response.status_code,
-            response.text[:1000]
-        )
-        response.raise_for_status()
 
-    response_data = response.json()
+    max_attempts = 3
+    retryable_status_codes = {500, 502, 503, 504}
 
-    candidates = response_data.get("candidates", [])
+    async with httpx.AsyncClient(
+        timeout=timeout,
+    ) as client:
+
+        response_data = None
+
+        for attempt in range(max_attempts):
+            try:
+                response = await client.post(
+                    url,
+                    headers={
+                        "x-goog-api-key": api_key,
+                    },
+                    json=payload,
+                )
+
+                if response.status_code in retryable_status_codes:
+                    if attempt < max_attempts - 1:
+                        wait_seconds = 2 ** attempt
+
+                        logger.warning(
+                            "Gemini temporarily unavailable. "
+                            "Retrying in %s seconds (attempt %s/%s).",
+                            wait_seconds,
+                            attempt + 1,
+                            max_attempts,
+                        )
+
+                        await asyncio.sleep(wait_seconds)
+                        continue
+
+                response.raise_for_status()
+                response_data = response.json()
+                break
+
+            except httpx.RequestError:
+                if attempt == max_attempts - 1:
+                    raise
+
+                wait_seconds = 2 ** attempt
+
+                logger.warning(
+                    "Gemini network error. Retrying in %s seconds.",
+                    wait_seconds,
+                )
+
+                await asyncio.sleep(wait_seconds)
+
+        if response_data is None:
+            raise ValueError(
+                "Gemini could not generate an itinerary after retries."
+            )
+
+
+    candidates = response_data.get(
+        "candidates",
+        [],
+    )
 
     if not candidates:
-        raise ValueError("Gemini returned no response candidates.")
-
-    candidate = candidates[0]
-
-    parts = candidate.get("content", {}).get("parts", [])
-
-    generated_text = "\n".join(
-        part.get("text", "")
-        for part in parts
-        if isinstance(part, dict) and part.get("text")
-    ).strip()
-
-    if not generated_text:
-        finish_reason = candidate.get("finishReason", "unknown")
-
         raise ValueError(
-            f"Gemini returned no usable text. Finish reason: {finish_reason}"
+            "Gemini did not return an itinerary."
         )
 
-    generated_data = _extract_json_response(generated_text)
+    content = candidates[0].get(
+        "content",
+        {},
+    )
 
-    daily_plan = generated_data.get("daily_plan")
+    parts = content.get(
+        "parts",
+        [],
+    )
+
+    if not parts:
+        raise ValueError(
+            "Gemini returned an empty itinerary."
+        )
+
+    response_text = parts[0].get(
+        "text",
+        "",
+    )
+
+    parsed = _extract_json_response(response_text)
+
+    daily_plan = parsed.get("daily_plan")
 
     if not isinstance(daily_plan, list):
         raise ValueError(
-            "Gemini response does not contain a valid daily_plan."
+            "Gemini response is missing daily_plan."
         )
 
-    # Keep the requested number of days strict.
-    # An incorrect number of days means the response is not usable.
     if len(daily_plan) != number_of_days:
         raise ValueError(
-            f"Gemini returned {len(daily_plan)} days, "
-            f"but {number_of_days} days were requested."
+            "Gemini returned an incorrect number of days."
         )
 
-    validated_plan = []
-
-    style_suggestion = _get_style_suggestion(travel_style)
+    normalised_plan = []
 
     for index, item in enumerate(daily_plan):
 
         if not isinstance(item, dict):
             raise ValueError(
-                f"Gemini returned an invalid item for day {index + 1}."
+                f"Invalid itinerary information for day {index + 1}."
             )
 
-        # Missing individual fields no longer cause the whole
-        # Gemini itinerary to fail.
-        normalised_item = _normalise_daily_plan_item(
-            item=item,
-            index=index,
-            travel_date=travel_date,
-            interests=selected_interests,
-            style_suggestion=style_suggestion
+        normalised_plan.append(
+            _normalise_daily_plan_item(
+                item=item,
+                day_number=index + 1,
+                travel_date=travel_date,
+                destination=destination,
+                budget=round(budget / number_of_days, 2),
+            )
         )
 
-        validated_plan.append(normalised_item)
+    return normalised_plan
 
-    logger.info(
-        "Gemini returned a valid %s-day itinerary for %s.",
-        number_of_days,
-        destination
-    )
 
-    return validated_plan
-
+# ---------------------------------------------------------
+# MAIN ITINERARY GENERATION FUNCTION
+# ---------------------------------------------------------
 
 async def generate_itinerary(
     starting_location: str,
@@ -489,11 +606,29 @@ async def generate_itinerary(
     travellers: int,
     budget: float,
     travel_style: str,
-    interests: list[str]
-) -> dict:
+    interests: list[str],
+) -> dict[str, Any]:
 
-    # Always create a fallback first.
-    # If Gemini fails, the API can still return a usable itinerary.
+    if number_of_days < 1 or number_of_days > 15:
+        raise ValueError(
+            "Number of days must be between 1 and 15."
+        )
+
+    if travellers < 1:
+        raise ValueError(
+            "At least one traveller is required."
+        )
+
+    if budget <= 0:
+        raise ValueError(
+            "Budget must be greater than zero."
+        )
+
+    selected_interests = _normalise_interests(
+        interests
+    )
+
+    # Always prepare fallback first.
     itinerary = _build_base_itinerary(
         starting_location=starting_location,
         destination=destination,
@@ -502,13 +637,12 @@ async def generate_itinerary(
         travellers=travellers,
         budget=budget,
         travel_style=travel_style,
-        interests=interests
+        interests=selected_interests,
     )
 
-    selected_interests = _normalise_interests(interests)
-
     try:
-        ai_daily_plan = await _generate_with_gemini(
+
+        daily_plan = await _generate_with_gemini(
             starting_location=starting_location,
             destination=destination,
             travel_date=travel_date,
@@ -516,32 +650,36 @@ async def generate_itinerary(
             travellers=travellers,
             budget=budget,
             travel_style=travel_style,
-            interests=selected_interests
+            interests=selected_interests,
         )
 
-        itinerary["daily_plan"] = ai_daily_plan
+        itinerary["daily_plan"] = daily_plan
+
         itinerary["generation_mode"] = "gemini_ai"
 
         itinerary["important_note"] = (
-            "The daily activities were generated by Gemini AI using your "
-            "trip preferences. If Gemini omitted an individual activity "
-            "field, a general fallback suggestion was used. Exact attractions, "
-            "hotels, restaurants, ratings, opening hours and live prices have "
-            "not yet been verified. Budget allocation is an estimate, "
-            "not a confirmed cost."
+            "AI-generated activity suggestions. "
+            "Specific real-world places, prices, ratings and opening "
+            "hours must be checked using the separate place recommendations."
         )
 
         logger.info(
             "Gemini itinerary generated successfully for %s.",
-            destination
+            destination,
         )
 
-    except Exception:
+    except Exception as exc:
+
         logger.exception(
-            "Gemini itinerary generation failed. Using rule-based fallback."
+            "Gemini itinerary generation failed: %s",
+            exc,
         )
 
-        # Keep the already-created rule-based itinerary.
         itinerary["generation_mode"] = "rule_based_fallback"
+
+        itinerary["generation_message"] = (
+            "AI itinerary generation was unavailable. "
+            "A general fallback itinerary has been provided."
+        )
 
     return itinerary

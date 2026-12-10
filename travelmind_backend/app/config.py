@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,6 +29,10 @@ class Settings(BaseSettings):
     GEOAPIFY_PLACES_LIMIT: int = 100
 
     SECRET_KEY: str
+
+    # Browser origins that are explicitly permitted to call the API.
+    # Native Android clients do not use browser CORS.
+    CORS_ORIGINS: list[str] = Field(default_factory=list)
 
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30

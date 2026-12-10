@@ -1,13 +1,9 @@
-
 import 'package:flutter/material.dart';
 
 class ItineraryResultScreen extends StatelessWidget {
   final Map<String, dynamic> itinerary;
 
-  const ItineraryResultScreen({
-    super.key,
-    required this.itinerary,
-  });
+  const ItineraryResultScreen({super.key, required this.itinerary});
 
   static const Color primary = Color(0xFF5146C8);
   static const Color darkBlue = Color(0xFF17165C);
@@ -85,21 +81,23 @@ class ItineraryResultScreen extends StatelessWidget {
   }
 
   String _placeName(Map<String, dynamic> place) {
-    return _firstAvailable(
-      place,
-      ['google_name', 'name', 'display_name', 'title'],
-      fallback: 'Unnamed place',
-    );
+    return _firstAvailable(place, [
+      'google_name',
+      'name',
+      'display_name',
+      'title',
+    ], fallback: 'Unnamed place');
   }
 
   String _placeCategory(Map<String, dynamic> place) {
-    return _text(place['category'], 'Place')
-        .replaceAll('_', ' ')
-        .toUpperCaseFirst();
+    return _text(
+      place['category'],
+      'Place',
+    ).replaceAll('_', ' ').toUpperCaseFirst();
   }
 
   // ---------------------------------------------------------
-  // PRICE HANDLING
+  // PRICE HANDLING - VERIFIED DATA ONLY
   // ---------------------------------------------------------
 
   String _readablePriceLevel(dynamic value) {
@@ -120,14 +118,18 @@ class ItineraryResultScreen extends StatelessWidget {
       'VERY_EXPENSIVE': 'Very expensive',
     };
 
-    return labels[normalized] ??
-        value.toString().trim().replaceAll('_', ' ');
+    return labels[normalized] ?? value.toString().trim().replaceAll('_', ' ');
+  }
+
+  bool _hasVerifiedPrice(Map<String, dynamic> place) {
+    return place['price_data_verified'] == true;
   }
 
   String _placePrice(Map<String, dynamic> place) {
-    final exactPrice = place['price'] ??
-        place['estimated_price'] ??
-        place['price_range'];
+    if (!_hasVerifiedPrice(place)) return '';
+
+    final exactPrice =
+        place['price'] ?? place['estimated_price'] ?? place['price_range'];
 
     if (_isAvailable(exactPrice)) {
       if (exactPrice is num) {
@@ -153,34 +155,32 @@ class ItineraryResultScreen extends StatelessWidget {
   }
 
   bool _hasPrice(Map<String, dynamic> place) {
-    final exactPrice = place['price'] ??
-        place['estimated_price'] ??
-        place['price_range'];
-
-    return _isAvailable(exactPrice) ||
-        _isAvailable(place['price_level_label']) ||
-        _isAvailable(place['price_level']);
+    return _hasVerifiedPrice(place) && _placePrice(place).isNotEmpty;
   }
 
   // ---------------------------------------------------------
-  // RATING HANDLING
+  // RATING HANDLING - VERIFIED DATA ONLY
   // ---------------------------------------------------------
 
+  bool _hasVerifiedRating(Map<String, dynamic> place) {
+    return place['rating_data_verified'] == true ||
+        place['google_data_verified'] == true;
+  }
+
   String _placeRating(Map<String, dynamic> place) {
+    if (!_hasVerifiedRating(place)) return '';
+
     final rating = place['rating'];
 
     if (!_isAvailable(rating)) return '';
 
     final ratingValue = double.tryParse(rating.toString());
 
-    if (ratingValue == null ||
-        ratingValue < 0 ||
-        ratingValue > 5) {
+    if (ratingValue == null || ratingValue < 0 || ratingValue > 5) {
       return '';
     }
 
-    final reviews =
-        place['review_count'] ?? place['user_rating_count'];
+    final reviews = place['review_count'] ?? place['user_rating_count'];
 
     if (_isAvailable(reviews)) {
       final reviewCount = int.tryParse(reviews.toString());
@@ -195,6 +195,8 @@ class ItineraryResultScreen extends StatelessWidget {
   }
 
   bool _hasRating(Map<String, dynamic> place) {
+    if (!_hasVerifiedRating(place)) return false;
+
     final rating = place['rating'];
 
     if (!_isAvailable(rating)) return false;
@@ -259,10 +261,10 @@ class ItineraryResultScreen extends StatelessWidget {
 
   List<Map<String, dynamic>> _mapsFromList(dynamic value) {
     return _toList(value)
-    .whereType<Map>()
-    .map((item) => _toMap(item))
-    .where((place) => _placeName(place) != 'Unnamed place')
-    .toList();
+        .whereType<Map>()
+        .map((item) => _toMap(item))
+        .where((place) => _placeName(place) != 'Unnamed place')
+        .toList();
   }
 
   List<Map<String, dynamic>> _placesForDay({
@@ -273,14 +275,13 @@ class ItineraryResultScreen extends StatelessWidget {
   }) {
     if (places.isEmpty || totalDays <= 0) return [];
 
-    // Divide the available places across the trip days.
     final start = (dayIndex * places.length) ~/ totalDays;
     final end = ((dayIndex + 1) * places.length) ~/ totalDays;
 
     if (start >= places.length || end <= start) return [];
 
     return places
-        .sublist(start, end.clamp(0, places.length))
+        .sublist(start, end.clamp(0, places.length).toInt())
         .take(maximum)
         .toList();
   }
@@ -343,7 +344,6 @@ class ItineraryResultScreen extends StatelessWidget {
       ),
     );
 
-    // Avoid showing the same place twice on the same day.
     final seen = <String>{};
 
     return result.where((place) {
@@ -353,54 +353,49 @@ class ItineraryResultScreen extends StatelessWidget {
   }
 
   // ---------------------------------------------------------
-// BACKEND DAILY RECOMMENDATIONS
-// ---------------------------------------------------------
+  // BACKEND DAILY RECOMMENDATIONS
+  // ---------------------------------------------------------
 
-List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
-  required List<dynamic> dailyRecommendations,
-  required int dayNumber,
-}) {
-  final matchingDay = dailyRecommendations
-      .map((item) => _toMap(item))
-      .firstWhere(
-        (item) =>
-            int.tryParse(item['day_number']?.toString() ?? '') ==
-            dayNumber,
-        orElse: () => <String, dynamic>{},
-      );
+  List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
+    required List<dynamic> dailyRecommendations,
+    required int dayNumber,
+  }) {
+    final matchingDay = dailyRecommendations
+        .map((item) => _toMap(item))
+        .firstWhere(
+          (item) =>
+              int.tryParse(item['day_number']?.toString() ?? '') == dayNumber,
+          orElse: () => <String, dynamic>{},
+        );
 
-  final recommendedPlaces =
-      _toMap(matchingDay['recommended_places']);
+    final recommendedPlaces = _toMap(matchingDay['recommended_places']);
 
-  final places = <Map<String, dynamic>>[];
+    final places = <Map<String, dynamic>>[];
 
-  const categories = [
-    'attractions',
-    'viewpoints',
-    'beaches_and_nature',
-    'food_places',
-  ];
+    const categories = [
+      'attractions',
+      'viewpoints',
+      'beaches_and_nature',
+      'food_places',
+    ];
 
-  for (final category in categories) {
-    places.addAll(
-      _mapsFromList(recommendedPlaces[category]),
-    );
-  }
-
-  // Remove duplicate places within the same day.
-  final uniquePlaces = <Map<String, dynamic>>[];
-  final seenNames = <String>{};
-
-  for (final place in places) {
-    final name = _placeName(place).trim().toLowerCase();
-
-    if (name.isNotEmpty && seenNames.add(name)) {
-      uniquePlaces.add(place);
+    for (final category in categories) {
+      places.addAll(_mapsFromList(recommendedPlaces[category]));
     }
-  }
 
-  return uniquePlaces;
-}
+    final uniquePlaces = <Map<String, dynamic>>[];
+    final seenNames = <String>{};
+
+    for (final place in places) {
+      final name = _placeName(place).trim().toLowerCase();
+
+      if (name.isNotEmpty && seenNames.add(name)) {
+        uniquePlaces.add(place);
+      }
+    }
+
+    return uniquePlaces;
+  }
 
   // ---------------------------------------------------------
   // MAIN BUILD
@@ -420,20 +415,32 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
 
     final categories = _toMap(recommendations['categories']);
 
-    final dailyRecommendations =
-        _toList(recommendations['daily_recommendations']);
+    final dailyRecommendations = _toList(
+      recommendations['daily_recommendations'],
+    );
 
     final dailyPlan = _toList(generatedItinerary['daily_plan']);
 
     final budgetPlan = _toMap(generatedItinerary['budget_plan']);
-    final allocation = _toMap(budgetPlan['allocation']);
+
+    // Budget service response is attached separately by the
+    // trip planning screen as itinerary['budget_analysis'].
+    final budgetAnalysis = _toMap(itinerary['budget_analysis']);
+
+    final itineraryAllocation = _toMap(budgetPlan['allocation']);
+    final budgetServiceAllocation = _toMap(budgetAnalysis['allocations']);
+
+    final allocation = itineraryAllocation.isNotEmpty
+        ? itineraryAllocation
+        : budgetServiceAllocation;
 
     final totalBudget =
-        budgetPlan['total_budget'] ?? trip['budget'];
+        budgetPlan['total_budget'] ??
+        budgetAnalysis['total_budget'] ??
+        trip['budget'];
 
     final startingLocation = _text(
-      trip['starting_location'] ??
-          generatedItinerary['starting_location'],
+      trip['starting_location'] ?? generatedItinerary['starting_location'],
       '-',
     );
 
@@ -442,31 +449,24 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
       '-',
     );
 
-    final travelDate =
-        trip['travel_date'] ?? generatedItinerary['travel_date'];
+    final travelDate = trip['travel_date'] ?? generatedItinerary['travel_date'];
 
-    final numberOfDays = trip['number_of_days'] ??
+    final numberOfDays =
+        trip['number_of_days'] ??
         generatedItinerary['number_of_days'] ??
         dailyPlan.length;
 
-    final travellers = trip['travellers'] ??
-        generatedItinerary['travellers'] ??
-        1;
+    final travellers =
+        trip['travellers'] ?? generatedItinerary['travellers'] ?? 1;
 
     final travelStyle = _text(
       trip['travel_style'] ?? generatedItinerary['travel_style'],
       '-',
     );
 
-    final generationMode = _text(
-      itinerary['generation_mode'],
-      'AI itinerary',
-    );
+    final generationMode = _text(itinerary['generation_mode'], 'AI itinerary');
 
-    final placeStatus = _text(
-      placeDiscovery['status'],
-      'unknown',
-    );
+    final placeStatus = _text(placeDiscovery['status'], 'unknown');
 
     final totalDays = dailyPlan.isNotEmpty
         ? dailyPlan.length
@@ -524,27 +524,15 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
                     'From: $startingLocation',
                   ),
                   const SizedBox(height: 7),
-                  _headerInfo(
-                    Icons.flag_outlined,
-                    'To: $destination',
-                  ),
+                  _headerInfo(Icons.flag_outlined, 'To: $destination'),
                   if (_isAvailable(travelDate)) ...[
                     const SizedBox(height: 7),
-                    _headerInfo(
-                      Icons.calendar_month,
-                      _formatDate(travelDate),
-                    ),
+                    _headerInfo(Icons.calendar_month, _formatDate(travelDate)),
                   ],
                   const SizedBox(height: 7),
-                  _headerInfo(
-                    Icons.people_outline,
-                    '$travellers Traveller(s)',
-                  ),
+                  _headerInfo(Icons.people_outline, '$travellers Traveller(s)'),
                   const SizedBox(height: 7),
-                  _headerInfo(
-                    Icons.schedule,
-                    '$numberOfDays Days',
-                  ),
+                  _headerInfo(Icons.schedule, '$numberOfDays Days'),
                   const SizedBox(height: 7),
                   _headerInfo(
                     Icons.explore_outlined,
@@ -576,17 +564,13 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
             const SizedBox(height: 25),
 
             // DAY-WISE PLAN
-
             _sectionTitle('Your Day-wise Plan'),
             const SizedBox(height: 8),
 
             Text(
               'Your daily activities with places to explore '
               'around $destination.',
-              style: TextStyle(
-                color: Colors.grey.shade700,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
             ),
 
             const SizedBox(height: 14),
@@ -598,10 +582,8 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
                 final index = entry.key;
                 final day = _toMap(entry.value);
 
-                final dayNumber = int.tryParse(
-                      day['day']?.toString() ?? '',
-                    ) ??
-                    index + 1;
+                final dayNumber =
+                    int.tryParse(day['day']?.toString() ?? '') ?? index + 1;
 
                 final dayPlaces = dailyRecommendations.isNotEmpty
                     ? _buildDayPlacesFromRecommendations(
@@ -614,16 +596,12 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
                         totalDays: totalDays,
                       );
 
-                return _buildDayCard(
-                  day,
-                  dayPlaces,
-                );
+                return _buildDayCard(day, dayPlaces);
               }),
 
             const SizedBox(height: 25),
 
             // BUDGET SECTION
-
             _sectionTitle('Estimated Budget Breakdown'),
             const SizedBox(height: 14),
 
@@ -631,21 +609,18 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
               totalBudget: totalBudget,
               budgetPlan: budgetPlan,
               allocation: allocation,
+              budgetAnalysis: budgetAnalysis,
             ),
 
             const SizedBox(height: 25),
 
             // RECOMMENDATIONS
-
             _sectionTitle('Recommended Places'),
             const SizedBox(height: 8),
 
             Text(
               'Explore places discovered around your destination.',
-              style: TextStyle(
-                color: Colors.grey.shade700,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
             ),
 
             const SizedBox(height: 14),
@@ -655,7 +630,7 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
                 _text(
                   placeDiscovery['message'],
                   'We could not find places right now. '
-                      'Your daily itinerary is still available.',
+                  'Your daily itinerary is still available.',
                 ),
               ),
 
@@ -704,13 +679,11 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
             const SizedBox(height: 20),
 
             // USER-FRIENDLY TRAVEL TIP
-
             _buildTravelTip(),
 
             const SizedBox(height: 25),
 
             // BACK BUTTON
-
             SizedBox(
               width: double.infinity,
               height: 52,
@@ -759,19 +732,12 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
   Widget _headerInfo(IconData icon, String text) {
     return Row(
       children: [
-        Icon(
-          icon,
-          color: Colors.white70,
-          size: 18,
-        ),
+        Icon(icon, color: Colors.white70, size: 18),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-            ),
+            style: const TextStyle(color: Colors.white, fontSize: 13),
           ),
         ),
       ],
@@ -794,9 +760,7 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: primary.withValues(alpha: 0.13),
-        ),
+        border: Border.all(color: primary.withValues(alpha: 0.13)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.04),
@@ -830,7 +794,7 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  _text(day['theme'], 'Activities'),
+                  _text(day['theme'] ?? day['title'], 'Activities'),
                   style: const TextStyle(
                     color: darkBlue,
                     fontSize: 17,
@@ -846,45 +810,25 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
           if (_isAvailable(day['date']))
             Text(
               _formatDate(day['date']),
-              style: const TextStyle(
-                color: Colors.black54,
-                fontSize: 13,
-              ),
+              style: const TextStyle(color: Colors.black54, fontSize: 13),
             ),
 
           const Divider(height: 25),
 
-          _activityRow(
-            Icons.wb_sunny_outlined,
-            'Morning',
-            day['morning'],
-          ),
+          _activityRow(Icons.wb_sunny_outlined, 'Morning', day['morning']),
 
-          _activityRow(
-            Icons.wb_twilight,
-            'Afternoon',
-            day['afternoon'],
-          ),
+          _activityRow(Icons.wb_twilight, 'Afternoon', day['afternoon']),
 
-          _activityRow(
-            Icons.nights_stay_outlined,
-            'Evening',
-            day['evening'],
-          ),
+          _activityRow(Icons.nights_stay_outlined, 'Evening', day['evening']),
 
           // ACTUAL PLACES FOR THIS DAY
-
           if (dayPlaces.isNotEmpty) ...[
             const SizedBox(height: 5),
             const Divider(height: 25),
 
             const Row(
               children: [
-                Icon(
-                  Icons.place_outlined,
-                  color: primary,
-                  size: 21,
-                ),
+                Icon(Icons.place_outlined, color: primary, size: 21),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -918,11 +862,7 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.lightbulb_outline,
-                    color: primary,
-                    size: 19,
-                  ),
+                  const Icon(Icons.lightbulb_outline, color: primary, size: 19),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -956,11 +896,7 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.location_on_outlined,
-            color: primary,
-            size: 18,
-          ),
+          const Icon(Icons.location_on_outlined, color: primary, size: 18),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -977,19 +913,13 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
                 const SizedBox(height: 3),
                 Text(
                   category,
-                  style: const TextStyle(
-                    color: Colors.black54,
-                    fontSize: 11,
-                  ),
+                  style: const TextStyle(color: Colors.black54, fontSize: 11),
                 ),
                 if (_isAvailable(place['google_address']) ||
                     _isAvailable(place['address'])) ...[
                   const SizedBox(height: 3),
                   Text(
-                    _firstAvailable(
-                      place,
-                      ['google_address', 'address'],
-                    ),
+                    _firstAvailable(place, ['google_address', 'address']),
                     style: const TextStyle(
                       color: Colors.black54,
                       fontSize: 11,
@@ -1009,11 +939,7 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
   // ACTIVITY ROW
   // ---------------------------------------------------------
 
-  Widget _activityRow(
-    IconData icon,
-    String title,
-    dynamic description,
-  ) {
+  Widget _activityRow(IconData icon, String title, dynamic description) {
     final activity = _text(description);
 
     if (activity.isEmpty) {
@@ -1025,11 +951,7 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            color: primary,
-            size: 22,
-          ),
+          Icon(icon, color: primary, size: 22),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1068,11 +990,18 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
     required dynamic totalBudget,
     required Map<String, dynamic> budgetPlan,
     required Map<String, dynamic> allocation,
+    required Map<String, dynamic> budgetAnalysis,
   }) {
     final accommodation = allocation['accommodation'];
     final food = allocation['food'];
     final transport = allocation['transport'];
-    final activities = allocation['activities_and_other'];
+
+    // Support both backend allocation formats.
+    final activities =
+        allocation['activities_and_other'] ?? allocation['activities'];
+
+    final perPersonPerDay = budgetAnalysis['per_person_per_day'];
+    final budgetCategory = _text(budgetAnalysis['budget_category']);
 
     return Container(
       width: double.infinity,
@@ -1080,19 +1009,14 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: primary.withValues(alpha: 0.15),
-        ),
+        border: Border.all(color: primary.withValues(alpha: 0.15)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
             'Total Trip Budget',
-            style: TextStyle(
-              color: Colors.black54,
-              fontSize: 14,
-            ),
+            style: TextStyle(color: Colors.black54, fontSize: 14),
           ),
           const SizedBox(height: 5),
           Text(
@@ -1110,34 +1034,60 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
             _text(
               budgetPlan['budget_scope'],
               'Estimated budget',
-            ),
-            style: const TextStyle(
-              color: Colors.black54,
-              fontSize: 12,
-            ),
+            ).replaceAll('_', ' '),
+            style: const TextStyle(color: Colors.black54, fontSize: 12),
           ),
+
+          if (_isAvailable(perPersonPerDay) || budgetCategory.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: primary.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_isAvailable(perPersonPerDay))
+                    Text(
+                      'Per person per day: '
+                      '${_formatAmount(perPersonPerDay)}',
+                      style: const TextStyle(
+                        color: darkBlue,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  if (budgetCategory.isNotEmpty) ...[
+                    if (_isAvailable(perPersonPerDay))
+                      const SizedBox(height: 5),
+                    Text(
+                      'Budget category: '
+                      '${budgetCategory.replaceAll('_', ' ')}',
+                      style: const TextStyle(
+                        color: darkBlue,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+
           const Divider(height: 28),
 
           if (_isAvailable(accommodation))
-            _budgetRow(
-              'Accommodation',
-              accommodation,
-              Icons.hotel_outlined,
-            ),
+            _budgetRow('Accommodation', accommodation, Icons.hotel_outlined),
 
           if (_isAvailable(food))
-            _budgetRow(
-              'Food',
-              food,
-              Icons.restaurant_outlined,
-            ),
+            _budgetRow('Food', food, Icons.restaurant_outlined),
 
           if (_isAvailable(transport))
-            _budgetRow(
-              'Transport',
-              transport,
-              Icons.directions_bus_outlined,
-            ),
+            _budgetRow('Transport', transport, Icons.directions_bus_outlined),
 
           if (_isAvailable(activities))
             _budgetRow(
@@ -1154,11 +1104,7 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
   // BUDGET ROW
   // ---------------------------------------------------------
 
-  Widget _budgetRow(
-    String title,
-    dynamic amount,
-    IconData icon,
-  ) {
+  Widget _budgetRow(String title, dynamic amount, IconData icon) {
     final formattedAmount = _formatAmount(amount);
 
     if (formattedAmount.isEmpty) {
@@ -1169,19 +1115,12 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
       padding: const EdgeInsets.only(bottom: 17),
       child: Row(
         children: [
-          Icon(
-            icon,
-            color: primary,
-            size: 22,
-          ),
+          Icon(icon, color: primary, size: 22),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(
-                fontSize: 14,
-                color: Colors.black87,
-              ),
+              style: const TextStyle(fontSize: 14, color: Colors.black87),
             ),
           ),
           Text(
@@ -1207,11 +1146,10 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
     required List<dynamic> places,
   }) {
     final validPlaces = places
-     .whereType<Map>()
-     .map((item) => _toMap(item))
-     .where((place) => _placeName(place) != 'Unnamed place')
-     .toList();
-
+        .whereType<Map>()
+        .map((item) => _toMap(item))
+        .where((place) => _placeName(place) != 'Unnamed place')
+        .toList();
 
     if (validPlaces.isEmpty) {
       return const SizedBox.shrink();
@@ -1223,11 +1161,7 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
         const SizedBox(height: 16),
         Row(
           children: [
-            Icon(
-              icon,
-              color: primary,
-              size: 23,
-            ),
+            Icon(icon, color: primary, size: 23),
             const SizedBox(width: 9),
             Expanded(
               child: Text(
@@ -1261,28 +1195,19 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
   // ---------------------------------------------------------
 
   Widget _buildPlaceCard(Map<String, dynamic> place) {
-    final address = _firstAvailable(
-      place,
-      ['google_address', 'address'],
-    );
+    final address = _firstAvailable(place, ['google_address', 'address']);
 
-    final reason = _firstAvailable(
-      place,
-      ['recommendation_reason'],
-    );
+    final reason = _firstAvailable(place, ['recommendation_reason']);
 
     final latitude = place['latitude'];
     final longitude = place['longitude'];
 
-    final hasCoordinates =
-        _isAvailable(latitude) && _isAvailable(longitude);
+    final hasCoordinates = _isAvailable(latitude) && _isAvailable(longitude);
 
     final ratingAvailable = _hasRating(place);
     final priceAvailable = _hasPrice(place);
 
-    final budgetLabel = _budgetMatchLabel(
-      place['budget_match'],
-    );
+    final budgetLabel = _budgetMatchLabel(place['budget_match']);
 
     final ratingText = _placeRating(place);
     final priceText = _placePrice(place);
@@ -1294,9 +1219,7 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: primary.withValues(alpha: 0.13),
-        ),
+        border: Border.all(color: primary.withValues(alpha: 0.13)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),
@@ -1320,10 +1243,7 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
           const SizedBox(height: 7),
 
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 9,
-              vertical: 5,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: BoxDecoration(
               color: primary.withValues(alpha: 0.09),
               borderRadius: BorderRadius.circular(20),
@@ -1359,22 +1279,16 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
           if (budgetLabel.isNotEmpty) ...[
             const SizedBox(height: 10),
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 6,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: _budgetMatchColor(
-                  place['budget_match'],
-                ).withValues(alpha: 0.10),
+                color: _budgetMatchColor(place['budget_match'])
+                    .withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
                 budgetLabel,
                 style: TextStyle(
-                  color: _budgetMatchColor(
-                    place['budget_match'],
-                  ),
+                  color: _budgetMatchColor(place['budget_match']),
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
@@ -1412,19 +1326,12 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
-                  Icons.map_outlined,
-                  color: primary,
-                  size: 16,
-                ),
+                const Icon(Icons.map_outlined, color: primary, size: 16),
                 const SizedBox(width: 7),
                 Expanded(
                   child: Text(
                     'Coordinates: $latitude, $longitude',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Colors.black54,
-                    ),
+                    style: const TextStyle(fontSize: 11, color: Colors.black54),
                   ),
                 ),
               ],
@@ -1459,11 +1366,7 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Icon(
-          icon,
-          color: iconColor,
-          size: 19,
-        ),
+        Icon(icon, color: iconColor, size: 19),
         const SizedBox(width: 7),
         Expanded(
           child: Text(
@@ -1490,18 +1393,12 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
       decoration: BoxDecoration(
         color: const Color(0xFFEFF4FF),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: primary.withValues(alpha: 0.18),
-        ),
+        border: Border.all(color: primary.withValues(alpha: 0.18)),
       ),
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.tips_and_updates_outlined,
-            color: primary,
-            size: 23,
-          ),
+          Icon(Icons.tips_and_updates_outlined, color: primary, size: 23),
           SizedBox(width: 11),
           Expanded(
             child: Column(
@@ -1548,10 +1445,7 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
       ),
       child: Text(
         message,
-        style: const TextStyle(
-          color: Colors.black54,
-          fontSize: 13,
-        ),
+        style: const TextStyle(color: Colors.black54, fontSize: 13),
       ),
     );
   }
@@ -1567,17 +1461,12 @@ List<Map<String, dynamic>> _buildDayPlacesFromRecommendations({
       decoration: BoxDecoration(
         color: Colors.orange.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: Colors.orange.withValues(alpha: 0.35),
-        ),
+        border: Border.all(color: Colors.orange.withValues(alpha: 0.35)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.info_outline,
-            color: Colors.deepOrange,
-          ),
+          const Icon(Icons.info_outline, color: Colors.deepOrange),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

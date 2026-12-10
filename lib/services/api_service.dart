@@ -6,8 +6,46 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 class ApiService {
-  // Keep your existing configured IP address.
-  static const String baseUrl = 'http://192.168.1.36:8000';
+  static const String _configuredBaseUrl =
+      String.fromEnvironment('API_BASE_URL');
+
+  static final Uri _baseUri = _parseBaseUri(_configuredBaseUrl);
+
+  static Uri _parseBaseUri(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) {
+      throw StateError(
+        'API_BASE_URL is not configured. Run Flutter with '
+        '--dart-define=API_BASE_URL=https://your-backend.onrender.com.',
+      );
+    }
+
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed == null ||
+        !parsed.hasAuthority ||
+        parsed.host.isEmpty ||
+        !{'http', 'https'}.contains(parsed.scheme) ||
+        parsed.hasQuery ||
+        parsed.hasFragment) {
+      throw StateError(
+        'API_BASE_URL must be a valid http:// or https:// server URL '
+        'without a query string or fragment.',
+      );
+    }
+
+    var path = parsed.path.replaceFirst(RegExp(r'/+$'), '');
+    if (path == '/api') {
+      path = '';
+    }
+    return parsed.replace(path: path);
+  }
+
+  static Uri _requestUri(String endpoint) {
+    final normalizedEndpoint = endpoint.startsWith('/')
+        ? endpoint
+        : '/$endpoint';
+    return _baseUri.resolve(normalizedEndpoint);
+  }
 
   // AI generation and place discovery can take longer than normal requests.
   static const Duration postTimeout = Duration(minutes: 4);
@@ -17,12 +55,13 @@ class ApiService {
     String endpoint,
     Map<String, dynamic> body,
   ) async {
+    final uri = _requestUri(endpoint);
     late http.Response response;
 
     try {
       response = await http
           .post(
-            Uri.parse('$baseUrl$endpoint'),
+            uri,
             headers: {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
@@ -37,8 +76,8 @@ class ApiService {
       );
     } on SocketException {
       throw Exception(
-        'Unable to connect to the server. '
-        'Check that your phone and laptop are connected to the same Wi-Fi.',
+        'Unable to connect to the server. Check your internet connection '
+        'and confirm the backend URL is available.',
       );
     } on http.ClientException {
       throw Exception(
@@ -55,12 +94,13 @@ class ApiService {
     String endpoint,
     String token,
   ) async {
+    final uri = _requestUri(endpoint);
     late http.Response response;
 
     try {
       response = await http
           .get(
-            Uri.parse('$baseUrl$endpoint'),
+            uri,
             headers: {
               'Authorization': 'Bearer $token',
               'Content-Type': 'application/json',

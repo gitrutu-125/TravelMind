@@ -7,7 +7,6 @@ from typing import Any
 import httpx
 
 from app.config import settings
-from app.services.google_places_service import enrich_places_with_google
 
 
 logger = logging.getLogger(__name__)
@@ -1039,10 +1038,9 @@ async def _discover_with_geoapify(
 
         except httpx.HTTPStatusError as exc:
             logger.warning(
-                "Geoapify category '%s' returned HTTP %s: %s",
+                "Geoapify category '%s' returned HTTP %s.",
                 label,
                 exc.response.status_code,
-                exc.response.text[:300],
             )
 
         except httpx.TimeoutException:
@@ -1052,8 +1050,8 @@ async def _discover_with_geoapify(
             )
 
         except (httpx.RequestError, ValueError):
-            logger.exception(
-                "Could not process Geoapify category '%s'.",
+            logger.warning(
+                "Could not process Geoapify category '%s' due to a request or response error.",
                 label,
             )
 
@@ -1116,12 +1114,7 @@ async def discover_places(
     2. Geoapify Places API
     3. Graceful unavailable response
 
-    Google Places enrichment:
-    - Ratings
-    - Review counts
-    - Available price levels
-    - Google Maps links
-    - Website and phone where available
+    Google Places enrichment is disabled to avoid API quota usage.
 
     Includes:
     - Radius expansion
@@ -1176,50 +1169,23 @@ async def discover_places(
 
         if best_result is not None and best_result["total_places"] > 0:
 
-            logger.info(
-                "Enriching OpenStreetMap places with Google Places data."
+            best_result["source"] = "OpenStreetMap"
+
+            best_result["data_note"] = (
+                "Place information was retrieved from OpenStreetMap. "
+                "Ratings, review counts and exact prices are not "
+                "available from this provider. Opening hours and "
+                "contact details depend on OpenStreetMap coverage."
             )
-
-            try:
-                best_result["places"] = await enrich_places_with_google(
-                    places=best_result["places"],
-                    latitude=latitude,
-                    longitude=longitude,
-                )
-
-                best_result["source"] = "OpenStreetMap + Google Places"
-
-                best_result["category_counts"] = _category_counts(
-                    best_result["places"]
-                )
-
-                best_result["total_places"] = len(
-                    best_result["places"]
-                )
-
-                best_result["data_note"] = (
-                    "Place discovery uses OpenStreetMap. "
-                    "Ratings, review counts and available price levels "
-                    "are enriched from matching Google Places records. "
-                    "Exact restaurant bills, hotel rates and attraction "
-                    "ticket prices are not guaranteed."
-                )
-
-            except Exception:
-                logger.exception(
-                    "Google Places enrichment failed for OpenStreetMap results. "
-                    "Returning original place information."
-                )
-
-                best_result["data_note"] = (
-                    "Place information was retrieved from OpenStreetMap. "
-                    "Google Places enrichment was unavailable. "
-                    "Ratings and exact prices may not be available."
-                )
 
             _save_cache(
                 cache_key,
                 best_result,
+            )
+
+            logger.info(
+                "Returning %s places from OpenStreetMap.",
+                best_result["total_places"],
             )
 
             return best_result
@@ -1265,54 +1231,24 @@ async def discover_places(
                     and geoapify_result["total_places"] > 0
                 ):
 
-                    logger.info(
-                        "Enriching Geoapify places with Google Places data."
+                    geoapify_result["source"] = "Geoapify"
+
+                    geoapify_result["data_note"] = (
+                        "Place information was retrieved from Geoapify. "
+                        "Ratings, review counts and exact prices are "
+                        "not available from this discovery process. "
+                        "Opening hours, website and phone details "
+                        "depend on provider data coverage."
                     )
-
-                    try:
-                        geoapify_result["places"] = (
-                            await enrich_places_with_google(
-                                places=geoapify_result["places"],
-                                latitude=latitude,
-                                longitude=longitude,
-                            )
-                        )
-
-                        geoapify_result["source"] = (
-                            "Geoapify + Google Places"
-                        )
-
-                        geoapify_result["category_counts"] = (
-                            _category_counts(geoapify_result["places"])
-                        )
-
-                        geoapify_result["total_places"] = len(
-                            geoapify_result["places"]
-                        )
-
-                        geoapify_result["data_note"] = (
-                            "Place discovery uses Geoapify. "
-                            "Ratings, review counts and available price levels "
-                            "are enriched from matching Google Places records. "
-                            "Exact restaurant bills, hotel rates and attraction "
-                            "ticket prices are not guaranteed."
-                        )
-
-                    except Exception:
-                        logger.exception(
-                            "Google Places enrichment failed for Geoapify results. "
-                            "Returning original place information."
-                        )
-
-                        geoapify_result["data_note"] = (
-                            "Place information was retrieved from Geoapify. "
-                            "Google Places enrichment was unavailable. "
-                            "Ratings and exact prices may not be available."
-                        )
 
                     _save_cache(
                         cache_key,
                         geoapify_result,
+                    )
+
+                    logger.info(
+                        "Returning %s places from Geoapify.",
+                        geoapify_result["total_places"],
                     )
 
                     return geoapify_result

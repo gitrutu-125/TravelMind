@@ -28,10 +28,8 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
   final TextEditingController budgetController =
       TextEditingController();
 
-  // API service
   final ApiService apiService = ApiService();
 
-  // Loading state
   bool isGenerating = false;
 
   DateTime? selectedDate;
@@ -77,7 +75,7 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
     }
   }
 
-  // Generate trip and connect with FastAPI
+  // Generate trip and connect with FastAPI.
   Future<void> generateTrip() async {
     if (isGenerating) return;
 
@@ -103,6 +101,10 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
       return;
     }
 
+    final budget = double.parse(
+      budgetController.text.trim(),
+    );
+
     final tripData = {
       'starting_location': startingController.text.trim(),
       'destination': destinationController.text.trim(),
@@ -110,7 +112,7 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
           selectedDate!.toIso8601String().split('T').first,
       'number_of_days': numberOfDays,
       'travellers': travellers,
-      'budget': double.parse(budgetController.text.trim()),
+      'budget': budget,
       'travel_style': travelStyle,
       'interests': selectedInterests.toList(),
     };
@@ -132,11 +134,19 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
 
       debugPrint('Backend Response: $response');
 
-      // Convert the backend response into a usable map.
+      // Validate and convert the backend response.
+
       final responseData =
           Map<String, dynamic>.from(response);
 
-      // Extract the itinerary.
+      if (responseData['status'] != 'success') {
+        throw Exception(
+          responseData['message'] ??
+              'Unable to generate your trip.',
+        );
+      }
+
+      // Extract itinerary data.
       final itineraryData = responseData['itinerary'];
 
       if (itineraryData is! Map) {
@@ -148,31 +158,39 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
       final itinerary =
           Map<String, dynamic>.from(itineraryData);
 
-      // Preserve the existing itinerary fields and attach
-      // the additional backend information.
-      //
-      // This allows the result screen to display discovered
-      // places, place discovery status and generation mode.
+      // Attach budget analysis.
+      itinerary['budget_analysis'] =
+          responseData['budget_analysis'] ?? {};
 
+      // Attach real place recommendations.
       itinerary['recommendations'] =
           responseData['recommendations'] ?? {};
 
+      // Attach place discovery information.
       itinerary['place_discovery'] =
           responseData['place_discovery'] ?? {};
 
+      // Attach AI or fallback generation mode.
       itinerary['generation_mode'] =
           responseData['generation_mode'] ?? 'unknown';
 
+      // Attach verified starting and destination locations.
       itinerary['verified_locations'] =
           responseData['verified_locations'] ?? {};
 
+      // Attach trip details.
       itinerary['trip'] =
           responseData['trip'] ?? {};
 
+      // Attach overall response status.
       itinerary['response_status'] =
           responseData['status'] ?? 'unknown';
 
-      // Open the itinerary result screen.
+      debugPrint(
+        'Itinerary successfully prepared for result screen.',
+      );
+
+      // Navigate to itinerary result screen.
       await Navigator.push(
         context,
         MaterialPageRoute(
@@ -537,13 +555,21 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
           return 'Please enter $label';
         }
 
-        if (isNumber) {
-          final amount = double.tryParse(value.trim());
+      if (isNumber) {
+        final amount = double.tryParse(value.trim());
 
-          if (amount == null || amount <= 0) {
-            return 'Please enter a valid budget';
-          }
+        if (amount == null || !amount.isFinite) {
+          return 'Please enter a valid budget';
         }
+
+        if (amount <= 1000) {
+          return 'Budget must be greater than ₹1,000';
+        }
+
+        if (amount > 9000000) {
+          return 'Budget must not exceed ₹90 lakh';
+        }
+      }
 
         return null;
       },

@@ -4,6 +4,7 @@ import 'package:trip_planner/l10n/app_localizations.dart';
 import '../saved/saved_trips_screen.dart';
 import '../profile/profile_screen.dart';
 import '../trip/trip_planning_screen.dart';
+import '../traffic/traffic_map_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -97,6 +98,13 @@ class _HomeScreenState extends State<HomeScreen> {
         context,
         MaterialPageRoute(
           builder: (_) => const TripPlanningScreen(),
+        ),
+      );
+    } else if (screenName == l10n.trafficMap) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const TrafficMapScreen(),
         ),
       );
     } else {
