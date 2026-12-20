@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../main.dart' show authService, savedTripsRevision;
 
 class ItineraryResultScreen extends StatelessWidget {
   final Map<String, dynamic> itinerary;
@@ -479,6 +480,32 @@ class ItineraryResultScreen extends StatelessWidget {
         foregroundColor: Colors.white,
         elevation: 0,
         title: const Text('Your Trip Itinerary'),
+        actions: [
+          IconButton(
+            tooltip: 'Save trip',
+            icon: const Icon(Icons.bookmark_add_outlined),
+            onPressed: () async {
+              try {
+                await authService.saveTrip(
+                  destination: destination,
+                  itinerary: itinerary,
+                );
+                savedTripsRevision.value++;
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Trip saved')),
+                  );
+                }
+              } catch (error) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Could not save trip: $error')),
+                  );
+                }
+              }
+            },
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(18),

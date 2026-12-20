@@ -30,6 +30,8 @@ class User(Base):
     # Google account identifier, not the user's email.
     google_sub = Column(String(255), unique=True, nullable=True)
 
+    profile_image_url = Column(String(2048), nullable=True)
+
     auth_provider = Column(
         String(20),
         nullable=False,

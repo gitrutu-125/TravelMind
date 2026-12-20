@@ -10,7 +10,14 @@ import 'package:trip_planner/l10n/app_localizations.dart';
 //import 'package:trip_planner/screens/language/language_selection_screen.dart';
 
 import 'screens/auth/login_screen.dart';
+import 'screens/home/home_screen.dart';
+import 'services/auth_service.dart';
 import 'services/locale_service.dart';
+import 'services/theme_service.dart';
+
+final ValueNotifier<Map<String, dynamic>?> currentUser = ValueNotifier(null);
+final ValueNotifier<int> savedTripsRevision = ValueNotifier(0);
+final AuthService authService = AuthService();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,6 +30,7 @@ Future<void> main() async {
 
   // Load the previously selected language
   await LocaleService.loadSavedLanguage();
+  await ThemeService.load();
 
   runApp(const TravelMindApp());
 }
@@ -39,7 +47,9 @@ class TravelMindApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<Locale>(
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeService.mode,
+      builder: (context, themeMode, child) => ValueListenableBuilder<Locale>(
       valueListenable: LocaleService.localeNotifier,
       builder: (context, currentLocale, child) {
         return MaterialApp(
@@ -68,10 +78,21 @@ class TravelMindApp extends StatelessWidget {
             ),
             scaffoldBackgroundColor: const Color(0xFFF8F8FF),
           ),
+          darkTheme: ThemeData(
+            useMaterial3: true,
+            brightness: Brightness.dark,
+            fontFamily: 'Roboto',
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: primary,
+              brightness: Brightness.dark,
+            ),
+          ),
+          themeMode: themeMode,
 
           home: const SplashScreen(),
         );
       },
+      ),
     );
   }
 }
@@ -90,6 +111,12 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   Timer? _navigationTimer;
+  Future<Map<String, dynamic>?>? _sessionCheck;
+  bool _navigationStarted = false;
+  bool _isRetrying = false;
+  bool _invalidSavedSession = false;
+  bool _sessionRestoreFailed = false;
+  String? _startupError;
 
   late AnimationController _controller;
   late Animation<double> _fadeAnimation;
@@ -121,27 +148,84 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller.forward();
 
+    // Start exactly one session check while the existing splash animation runs.
+    _sessionCheck = _restoreSession();
+
     _navigationTimer = Timer(
       const Duration(seconds: 3),
       () {
         if (mounted) {
-          openOnboarding();
+          openNextScreen();
         }
       },
     );
   }
 
-  void openOnboarding() {
-    if (!mounted) return;
-
+  Future<void> openNextScreen() async {
+    if (!mounted || _navigationStarted) return;
+    _navigationStarted = true;
     _navigationTimer?.cancel();
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const OnboardingScreen(),
-      ),
-    );
+    try {
+      // Bound secure storage and network waits so Splash always reaches a
+      // retryable state even if the underlying request never completes.
+      final user = await (_sessionCheck ??= _restoreSession())
+          .timeout(const Duration(seconds: 10));
+      if (!mounted) return;
+      if (_sessionRestoreFailed) {
+        throw StateError('Session restoration failed');
+      }
+
+      currentUser.value = user;
+      final completedOnboarding = Hive.box('settings')
+          .get('onboardingCompleted', defaultValue: false) as bool;
+      final Widget destination = user != null
+          ? const HomeScreen()
+          : _invalidSavedSession
+              ? const LoginScreen()
+          : completedOnboarding
+              ? const LoginScreen()
+              : const OnboardingScreen();
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => destination),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _navigationStarted = false;
+        _isRetrying = false;
+        _startupError =
+            'Unable to restore your session. Check your connection and try again.';
+      });
+    }
+  }
+
+  Future<void> retrySession() async {
+    if (_navigationStarted || _isRetrying || !mounted) return;
+    setState(() {
+      _isRetrying = true;
+      _startupError = null;
+    });
+    _sessionCheck = _restoreSession();
+    await openNextScreen();
+  }
+
+  Future<Map<String, dynamic>?> _restoreSession() async {
+    _sessionRestoreFailed = false;
+    try {
+      final savedToken = await authService.getToken();
+      final user = await authService.restoreSession();
+      _invalidSavedSession =
+          savedToken != null && savedToken.isNotEmpty && user == null;
+      return user;
+    } catch (_) {
+      // Keep the saved token on network or storage errors and let Splash
+      // present its retry action after the minimum display time.
+      _sessionRestoreFailed = true;
+      return null;
+    }
   }
 
   @override
@@ -272,6 +356,21 @@ class _SplashScreenState extends State<SplashScreen>
                         ),
                       ),
 
+                      if (_startupError != null) ...[
+                        const SizedBox(height: 14),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 28),
+                          child: Text(
+                            _startupError!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Color(0xFF555B83),
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+
                       const Spacer(),
 
                       Padding(
@@ -280,7 +379,9 @@ class _SplashScreenState extends State<SplashScreen>
                           width: double.infinity,
                           height: 55,
                           child: ElevatedButton(
-                            onPressed: openOnboarding,
+                            onPressed: _startupError == null || _isRetrying
+                                ? null
+                                : retrySession,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF5146C8),
                               foregroundColor: Colors.white,
@@ -291,11 +392,15 @@ class _SplashScreenState extends State<SplashScreen>
                                 borderRadius: BorderRadius.circular(18),
                               ),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(
-                                  'Get Started',
+                                  _startupError == null
+                                      ? 'Get Started'
+                                      : _isRetrying
+                                          ? 'Retrying…'
+                                          : 'Retry',
                                   style: TextStyle(
                                     fontSize: 17,
                                     fontWeight: FontWeight.bold,
@@ -418,6 +523,7 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _pageController = PageController();
+  bool _navigatingToLogin = false;
 
   int currentPage = 0;
 
@@ -451,27 +557,30 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ),
   ];
 
-  void nextPage() {
+  Future<void> nextPage() async {
+    if (_navigatingToLogin) return;
     if (currentPage < pages.length - 1) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 450),
         curve: Curves.easeInOut,
       );
     } else {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const LoginScreen(),
-        ),
-      );
+      await _openLogin();
     }
   }
 
-  void skipPages() {
-    _pageController.animateToPage(
-      pages.length - 1,
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeInOut,
+  Future<void> skipPages() async {
+    await _openLogin();
+  }
+
+  Future<void> _openLogin() async {
+    if (_navigatingToLogin || !mounted) return;
+    _navigatingToLogin = true;
+    await Hive.box('settings').put('onboardingCompleted', true);
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
     );
   }
 

@@ -1,9 +1,10 @@
 
 import 'package:flutter/material.dart';
+import '../../main.dart' show currentUser;
+import '../home/home_screen.dart';
 
 import '../../services/auth_service.dart';
 import '../../services/google_auth_service.dart';
-import '../language/language_selection_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -54,11 +55,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // Navigate after successful authentication
   void navigateAfterLogin() {
-    Navigator.pushReplacement(
+    Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(
-        builder: (context) => const LanguageSelectionScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const HomeScreen()),
+      (_) => false,
     );
   }
 
@@ -126,10 +126,11 @@ class _LoginScreenState extends State<LoginScreen> {
         // EMAIL / PASSWORD LOGIN
         // =====================================
 
-        await authService.login(
+        final user = await authService.login(
           email: _emailController.text.trim(),
           password: _passwordController.text,
         );
+        currentUser.value = user;
 
         if (!mounted) return;
 
@@ -219,7 +220,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
       // Step 2: Send Google ID token to FastAPI.
       // Backend verifies the token and returns TravelMind JWT.
-      await authService.googleLogin(idToken);
+      final user = await authService.googleLogin(idToken);
+      currentUser.value = user;
 
       if (!mounted) return;
 

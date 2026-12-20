@@ -4,14 +4,19 @@ from datetime import date, timedelta
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.services.budget_service import calculate_budget_profile
 from app.services.itinerary_service import generate_itinerary
 from app.services.place_service import discover_places
 from app.services.recommendation_service import build_recommendations
+from app.database import get_db
+from app.models.saved_trip import SavedTrip
+from app.models.user import User
+from app.core.dependencies import get_current_user
 
 
 logger = logging.getLogger(__name__)
@@ -20,6 +25,84 @@ router = APIRouter(
     prefix="/trips",
     tags=["Trips"],
 )
+
+
+class SavedTripRequest(BaseModel):
+    destination: str = Field(min_length=2, max_length=150)
+    itinerary: dict
+
+
+@router.get("/saved")
+def list_saved_trips(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    trips = (db.query(SavedTrip)
+             .filter(SavedTrip.user_id == current_user.id)
+             .order_by(SavedTrip.created_at.desc())
+             .all())
+    return {"trips": [
+        {"id": trip.id, "destination": trip.destination,
+         "itinerary": trip.itinerary,
+         "created_at": trip.created_at.isoformat() if trip.created_at else None}
+        for trip in trips
+    ]}
+
+
+@router.post("/saved", status_code=status.HTTP_201_CREATED)
+def save_trip(
+    request: SavedTripRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    trip = SavedTrip(
+        user_id=current_user.id,
+        destination=request.destination.strip(),
+        itinerary=request.itinerary,
+    )
+    db.add(trip)
+    db.commit()
+    db.refresh(trip)
+    return {"id": trip.id, "destination": trip.destination,
+            "itinerary": trip.itinerary}
+
+
+@router.delete("/saved/{trip_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_saved_trip(
+    trip_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    trip = (db.query(SavedTrip)
+            .filter(SavedTrip.id == trip_id,
+                    SavedTrip.user_id == current_user.id)
+            .first())
+    if trip is None:
+        raise HTTPException(status_code=404, detail="Saved trip not found")
+    db.delete(trip)
+    db.commit()
+
+
+@router.get("/explore")
+async def explore_destination(
+    destination: str = Query(min_length=2, max_length=150),
+):
+    """Return verified Indian destination coordinates and discovered places."""
+    location = await verify_indian_location(destination, "destination")
+    places = await get_destination_places(
+        latitude=location["latitude"],
+        longitude=location["longitude"],
+    )
+    return {
+        "destination": destination,
+        "location": location,
+        "overview": None,
+        "culture": None,
+        "local_food": None,
+        "best_time_to_visit": None,
+        "travel_tips": None,
+        "place_discovery": places,
+    }
 
 
 # ---------------------------------------------------------

@@ -1,10 +1,14 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import 'dart:async';
+import '../../main.dart' show currentUser;
 import 'package:trip_planner/l10n/app_localizations.dart';
 
 import '../saved/saved_trips_screen.dart';
 import '../profile/profile_screen.dart';
 import '../trip/trip_planning_screen.dart';
 import '../traffic/traffic_map_screen.dart';
+import '../destination/popular_destinations_screen.dart';
+import '../destination/destination_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -22,6 +26,31 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final TextEditingController searchController =
       TextEditingController();
+  Timer? _searchDebounce;
+  String _activeQuery = '';
+  final Map<String, List<Map<String, dynamic>>> _searchCache = {};
+  List<Map<String, dynamic>> _suggestions = [];
+
+  static const List<Map<String, dynamic>> _indianPlaces = [
+    {'name': 'Goa', 'state': 'Goa'},
+    {'name': 'Pune', 'state': 'Maharashtra'},
+    {'name': 'Mumbai', 'state': 'Maharashtra'},
+    {'name': 'Jaipur', 'state': 'Rajasthan'},
+    {'name': 'Manali', 'state': 'Himachal Pradesh'},
+    {'name': 'Shimla', 'state': 'Himachal Pradesh'},
+    {'name': 'Kerala', 'state': 'Kerala'},
+    {'name': 'Kochi', 'state': 'Kerala'},
+    {'name': 'Delhi', 'state': 'Delhi'},
+    {'name': 'Agra', 'state': 'Uttar Pradesh'},
+    {'name': 'Varanasi', 'state': 'Uttar Pradesh'},
+    {'name': 'Kolkata', 'state': 'West Bengal'},
+    {'name': 'Bengaluru', 'state': 'Karnataka'},
+    {'name': 'Chennai', 'state': 'Tamil Nadu'},
+    {'name': 'Hyderabad', 'state': 'Telangana'},
+    {'name': 'Udaipur', 'state': 'Rajasthan'},
+    {'name': 'Srinagar', 'state': 'Jammu and Kashmir'},
+    {'name': 'Gangtok', 'state': 'Sikkim'},
+  ];
 
   final List<Map<String, dynamic>> destinations = [
     {
@@ -74,7 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
     {
       'icon': Icons.threesixty_rounded,
       'color': Color(0xFF299BC8),
-      'screen': '360° Destination View',
+      'screen': '360Â° Destination View',
     },
     {
       'icon': Icons.traffic_rounded,
@@ -85,8 +114,26 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     searchController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    final query = value.trim().toLowerCase();
+    if (query.isEmpty) {
+      setState(() { _activeQuery = ''; _suggestions = []; });
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      final results = _searchCache.putIfAbsent(
+        query,
+        () => _indianPlaces.where((place) =>
+            (place['name'] as String).toLowerCase().contains(query)).toList(),
+      );
+      if (mounted) setState(() { _activeQuery = value; _suggestions = results; });
+    });
   }
 
   void openFeature(String screenName) {
@@ -133,7 +180,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: background,
       body: SafeArea(
-        child: pages[selectedIndex],
+        child: PopScope<void>(
+          canPop: selectedIndex == 0,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop && selectedIndex != 0) {
+              setState(() => selectedIndex = 0);
+            }
+          },
+          child: IndexedStack(index: selectedIndex, children: pages),
+        ),
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: selectedIndex,
@@ -226,15 +281,23 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      l10n.helloTraveller,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 23,
-                        fontWeight: FontWeight.bold,
-                        color: darkBlue,
-                      ),
+                    ValueListenableBuilder<Map<String, dynamic>?>(
+                      valueListenable: currentUser,
+                      builder: (context, user, _) {
+                        final name = user?['name']?.toString().trim();
+                        return Text(
+                          name == null || name.isEmpty
+                              ? l10n.helloTraveller
+                              : 'Hello, $name!',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 23,
+                            fontWeight: FontWeight.bold,
+                            color: darkBlue,
+                          ),
+                        );
+                      },
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -300,9 +363,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
           TextField(
             controller: searchController,
-            onChanged: (_) {
-              setState(() {});
-            },
+            onChanged: _onSearchChanged,
             decoration: InputDecoration(
               hintText: l10n.searchDestinations,
               hintStyle: TextStyle(
@@ -317,8 +378,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ? IconButton(
                       icon: const Icon(Icons.close_rounded),
                       onPressed: () {
+                        _searchDebounce?.cancel();
                         searchController.clear();
-                        setState(() {});
+                        setState(() { _activeQuery = ''; _suggestions = []; });
                       },
                     )
                   : const Icon(
@@ -349,6 +411,27 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
+
+          if (_activeQuery.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            if (_suggestions.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('No destinations found'),
+              )
+            else
+              ..._suggestions.map((place) => ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.location_on_outlined, color: primary),
+                    title: Text(place['name'] as String),
+                    subtitle: Text(place['state'] as String),
+                    onTap: () {
+                      searchController.text = place['name'] as String;
+                      setState(() { _activeQuery = place['name'] as String; });
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => DestinationScreen(destination: place['name'] as String, state: place['state'] as String)));
+                    },
+                  )),
+          ],
 
           const SizedBox(height: 25),
 
@@ -691,6 +774,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 onPressed: () {
                   searchController.clear();
                   setState(() {});
+                  Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => PopularDestinationsScreen(
+                      destinations: _indianPlaces,
+                      images: {for (final d in destinations) d['name'] as String: d['image'] as String},
+                    ),
+                  ));
                 },
                 child: Text(
                   l10n.viewAll,

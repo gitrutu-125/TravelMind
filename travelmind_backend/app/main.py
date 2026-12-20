@@ -9,6 +9,8 @@ from app.routers import auth, trips
 
 # Import models so SQLAlchemy knows about them.
 from app.models.user import User
+from app.models.user_settings import UserSettings
+from app.models.saved_trip import SavedTrip
 
 
 app = FastAPI(
