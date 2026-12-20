@@ -8,7 +8,6 @@ class ItineraryResultScreen extends StatelessWidget {
 
   static const Color primary = Color(0xFF5146C8);
   static const Color darkBlue = Color(0xFF17165C);
-  static const Color background = Color(0xFFF8F8FF);
 
   // ---------------------------------------------------------
   // SAFE DATA HELPERS
@@ -474,7 +473,7 @@ class ItineraryResultScreen extends StatelessWidget {
         : (int.tryParse(numberOfDays.toString()) ?? 1);
 
     return Scaffold(
-      backgroundColor: background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: primary,
         foregroundColor: Colors.white,

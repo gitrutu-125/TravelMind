@@ -78,8 +78,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F8FF),
-      appBar: AppBar(title: Text(_title), backgroundColor: Colors.white),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: AppBar(title: Text(_title), backgroundColor: Theme.of(context).colorScheme.surface),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: purple))
           : _error != null
@@ -132,7 +132,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       ];
 
   Widget _choice(String label, String key, List<String> choices) => Card(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           child: DropdownButtonFormField<String>(
@@ -148,7 +148,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         const Card(child: Padding(padding: EdgeInsets.all(14), child: Text(
           'Emergency calls and SOS alerts are not connected to a service. Contact local emergency services directly when needed. Emergency contacts are entered manually; TravelMind does not access your contacts. Profile and trip visibility are saved as preferences, but public sharing is not currently available.',
         ))),
-        Card(color: Colors.white, child: ListTile(
+        Card(color: Theme.of(context).colorScheme.surface, child: ListTile(
           title: const Text('Emergency contact'),
           subtitle: Text((_values['emergency_contact'] as Map?)?['name']?.toString() ?? 'Not set'),
           trailing: const Icon(Icons.edit_outlined, color: purple),
@@ -156,6 +156,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         )),
         _toggle('Profile visible to other users', 'profile_visible'),
         _toggle('Trips visible to other users', 'trips_visible'),
+        _toggle('I usually travel solo', 'prefers_solo_travel'),
+        _toggle('I usually travel with a group', 'prefers_group_travel'),
         SwitchListTile(
           activeThumbColor: purple,
           title: const Text('Allow location sharing'),
@@ -204,6 +206,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         ))),
         _toggle('Trip reminders', 'trip_reminders'),
         _toggle('Travel updates', 'travel_updates'),
+        _toggle('Weather notifications', 'weather_notifications'),
         _toggle('Safety notifications', 'safety_notifications'),
         _toggle('General app notifications', 'general_notifications'),
       ];

@@ -17,8 +17,6 @@ class TrafficMapScreen extends StatefulWidget {
 
 class _TrafficMapScreenState extends State<TrafficMapScreen> {
   static const Color primary = Color(0xFF5146C8);
-  static const Color darkBlue = Color(0xFF17165C);
-  static const Color background = Color(0xFFF8F8FF);
   static const LatLng _indiaCenter = LatLng(22.9734, 78.6569);
   static const Duration _searchInterval = Duration(seconds: 1);
 
@@ -150,14 +148,14 @@ class _TrafficMapScreenState extends State<TrafficMapScreen> {
         final selected = await showModalBottomSheet<_Destination>(
           context: context,
           showDragHandle: true,
-          backgroundColor: background,
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           builder: (context) => SafeArea(
             child: ListView(
               shrinkWrap: true,
               children: [
-                const Padding(
+                Padding(
                   padding: EdgeInsets.fromLTRB(20, 4, 20, 10),
-                  child: Text('Select a destination', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: darkBlue)),
+                  child: Text('Select a destination', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface)),
                 ),
                 for (final match in matches)
                   ListTile(
@@ -339,7 +337,7 @@ class _TrafficMapScreenState extends State<TrafficMapScreen> {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      backgroundColor: background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       builder: (context) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
@@ -347,9 +345,9 @@ class _TrafficMapScreenState extends State<TrafficMapScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(color: darkBlue, fontSize: 18, fontWeight: FontWeight.bold)),
+              Text(title, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 18, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
-              Text(detail, style: const TextStyle(color: darkBlue)),
+              Text(detail, style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
             ],
           ),
         ),
@@ -391,11 +389,11 @@ class _TrafficMapScreenState extends State<TrafficMapScreen> {
     ];
 
     return Scaffold(
-      backgroundColor: background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Explore Map', style: TextStyle(color: darkBlue, fontWeight: FontWeight.bold)),
-        backgroundColor: background,
-        foregroundColor: darkBlue,
+        title: Text('Explore Map', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold)),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
       ),
       body: Column(
@@ -415,7 +413,7 @@ class _TrafficMapScreenState extends State<TrafficMapScreen> {
                         ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
                         : IconButton(icon: const Icon(Icons.arrow_forward, color: primary), tooltip: 'Search', onPressed: _searchDestination),
                     filled: true,
-                    fillColor: Colors.white,
+                    fillColor: Theme.of(context).colorScheme.surface,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
                   ),
                 ),
@@ -426,8 +424,8 @@ class _TrafficMapScreenState extends State<TrafficMapScreen> {
                     width: double.infinity,
                     margin: const EdgeInsets.only(top: 8),
                     padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                    child: Text('${_destination!.name}\n${_destination!.point.latitude.toStringAsFixed(6)}, ${_destination!.point.longitude.toStringAsFixed(6)}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: darkBlue, fontSize: 12)),
+                    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(12)),
+                    child: Text('${_destination!.name}\n${_destination!.point.latitude.toStringAsFixed(6)}, ${_destination!.point.longitude.toStringAsFixed(6)}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 12)),
                   ),
               ],
             ),
@@ -475,9 +473,9 @@ class _TrafficMapScreenState extends State<TrafficMapScreen> {
                     top: 12,
                     child: Material(
                       elevation: 2,
-                      color: Colors.white,
+                      color: Theme.of(context).colorScheme.surface,
                       borderRadius: BorderRadius.circular(12),
-                      child: Padding(padding: const EdgeInsets.all(10), child: Text(_locationMessage!, style: const TextStyle(color: darkBlue, fontSize: 12))),
+                      child: Padding(padding: const EdgeInsets.all(10), child: Text(_locationMessage!, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 12))),
                     ),
                   ),
               ],
@@ -505,7 +503,7 @@ class _TrafficMapScreenState extends State<TrafficMapScreen> {
 
   Widget _mapButton({required IconData? icon, required String tooltip, required VoidCallback? onPressed, Widget? child}) {
     return Material(
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surface,
       elevation: 3,
       borderRadius: BorderRadius.circular(12),
       child: SizedBox(

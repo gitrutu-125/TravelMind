@@ -7,7 +7,10 @@ import 'package:http/http.dart' as http;
 
 class ApiService {
   static const String _configuredBaseUrl =
-      String.fromEnvironment('API_BASE_URL');
+      String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://travelmind-8wxg.onrender.com',
+  );
 
   static final Uri _baseUri = _parseBaseUri(_configuredBaseUrl);
 
@@ -41,14 +44,18 @@ class ApiService {
   }
 
   static Uri _requestUri(String endpoint) {
-    final normalizedEndpoint = endpoint.startsWith('/')
-        ? endpoint
-        : '/$endpoint';
+    final parsedEndpoint = Uri.parse(
+      endpoint.startsWith('/') ? endpoint : '/$endpoint',
+    );
     // Uri.resolve treats a leading slash as the host root. Preserve a
     // configured deployment prefix (commonly /api) when present.
     final basePath = _baseUri.path.replaceFirst(RegExp(r'/+$'), '');
-    final endpointPath = normalizedEndpoint.replaceFirst(RegExp(r'^/+'), '');
-    return _baseUri.replace(path: '$basePath/$endpointPath');
+    final endpointPath = parsedEndpoint.path.replaceFirst(RegExp(r'^/+'), '');
+    return _baseUri.replace(
+      path: '$basePath/$endpointPath',
+      queryParameters:
+          parsedEndpoint.hasQuery ? parsedEndpoint.queryParameters : null,
+    );
   }
 
   // AI generation and place discovery can take longer than normal requests.

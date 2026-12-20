@@ -19,6 +19,7 @@ class _PopularDestinationsScreenState extends State<PopularDestinationsScreen> {
   static const Color primary = Color(0xFF5146C8);
   final TextEditingController _search = TextEditingController();
   String _query = '';
+  String _selectedState = 'All states';
 
   @override
   void dispose() {
@@ -30,21 +31,29 @@ class _PopularDestinationsScreenState extends State<PopularDestinationsScreen> {
   Widget build(BuildContext context) {
     final places = widget.destinations.where((place) {
       final q = _query.toLowerCase();
-      return (place['name'] as String).toLowerCase().contains(q) ||
-          (place['state'] as String).toLowerCase().contains(q);
+      final matchesSearch = (place['name'] as String).toLowerCase().contains(q) ||
+          (place['state'] as String).toLowerCase().contains(q) ||
+          (place['category'] as String).toLowerCase().contains(q);
+      return matchesSearch &&
+          (_selectedState == 'All states' || place['state'] == _selectedState);
     }).toList()
       ..sort((a, b) => (a['state'] as String).compareTo(b['state'] as String));
     final grouped = <String, List<Map<String, dynamic>>>{};
     for (final place in places) {
       grouped.putIfAbsent(place['state'] as String, () => []).add(place);
     }
+    final states = widget.destinations
+        .map((place) => place['state'] as String)
+        .toSet()
+        .toList()
+      ..sort();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F8FF),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Popular Destinations', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF17165C),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
       ),
       body: Column(children: [
@@ -61,9 +70,27 @@ class _PopularDestinationsScreenState extends State<PopularDestinationsScreen> {
                 onPressed: () { _search.clear(); setState(() => _query = ''); },
               ),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: Theme.of(context).colorScheme.surface,
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
             ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: DropdownButtonFormField<String>(
+            initialValue: _selectedState,
+            decoration: InputDecoration(
+              labelText: 'Filter by state',
+              border: OutlineInputBorder(),
+              filled: true,
+              fillColor: Theme.of(context).colorScheme.surface,
+            ),
+            items: ['All states', ...states]
+                .map((state) => DropdownMenuItem(value: state, child: Text(state)))
+                .toList(),
+            onChanged: (state) {
+              if (state != null) setState(() => _selectedState = state);
+            },
           ),
         ),
         Expanded(
@@ -76,7 +103,7 @@ class _PopularDestinationsScreenState extends State<PopularDestinationsScreen> {
                     children: [
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Text(entry.key, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF17165C))),
+                        child: Text(entry.key, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface)),
                       ),
                       GridView.builder(
                         shrinkWrap: true,
@@ -86,7 +113,7 @@ class _PopularDestinationsScreenState extends State<PopularDestinationsScreen> {
                           crossAxisCount: 2,
                           crossAxisSpacing: 12,
                           mainAxisSpacing: 12,
-                          childAspectRatio: 1.18,
+                          childAspectRatio: 1.02,
                         ),
                         itemBuilder: (context, index) {
                           final place = entry.value[index];
@@ -106,6 +133,7 @@ class _PopularDestinationsScreenState extends State<PopularDestinationsScreen> {
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Text(place['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold)),
                                   Text(place['state'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                                  Text('${place['category']} · ${place['subtitle']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
                                 ]),
                               ),
                             ]),

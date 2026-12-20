@@ -18,7 +18,6 @@ class LanguageSelectionScreen extends StatefulWidget {
 class _LanguageSelectionScreenState
     extends State<LanguageSelectionScreen> {
   static const Color primary = Color(0xFF5146C8);
-  static const Color darkBlue = Color(0xFF17165C);
 
   String selectedLanguage = 'en';
 
@@ -82,7 +81,7 @@ class _LanguageSelectionScreenState
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F8FF),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -134,10 +133,10 @@ class _LanguageSelectionScreenState
                     l10n.chooseLanguage,
                     textAlign: TextAlign.center,
                     softWrap: true,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 27,
                       fontWeight: FontWeight.bold,
-                      color: darkBlue,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
 
@@ -212,10 +211,10 @@ class _LanguageSelectionScreenState
                                   Text(
                                     language['name']!,
                                     softWrap: true,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w600,
-                                      color: darkBlue,
+                                      color: Theme.of(context).colorScheme.onSurface,
                                     ),
                                   ),
                                   const SizedBox(height: 3),

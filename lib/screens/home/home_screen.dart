@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'dart:async';
 import '../../main.dart' show currentUser;
 import 'package:trip_planner/l10n/app_localizations.dart';
@@ -9,6 +9,7 @@ import '../trip/trip_planning_screen.dart';
 import '../traffic/traffic_map_screen.dart';
 import '../destination/popular_destinations_screen.dart';
 import '../destination/destination_screen.dart';
+import '../destination/destination_catalog.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -19,8 +20,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   static const Color primary = Color(0xFF5146C8);
-  static const Color darkBlue = Color(0xFF17165C);
-  static const Color background = Color(0xFFF8F8FF);
 
   int selectedIndex = 0;
 
@@ -31,53 +30,13 @@ class _HomeScreenState extends State<HomeScreen> {
   final Map<String, List<Map<String, dynamic>>> _searchCache = {};
   List<Map<String, dynamic>> _suggestions = [];
 
-  static const List<Map<String, dynamic>> _indianPlaces = [
-    {'name': 'Goa', 'state': 'Goa'},
-    {'name': 'Pune', 'state': 'Maharashtra'},
-    {'name': 'Mumbai', 'state': 'Maharashtra'},
-    {'name': 'Jaipur', 'state': 'Rajasthan'},
-    {'name': 'Manali', 'state': 'Himachal Pradesh'},
-    {'name': 'Shimla', 'state': 'Himachal Pradesh'},
-    {'name': 'Kerala', 'state': 'Kerala'},
-    {'name': 'Kochi', 'state': 'Kerala'},
-    {'name': 'Delhi', 'state': 'Delhi'},
-    {'name': 'Agra', 'state': 'Uttar Pradesh'},
-    {'name': 'Varanasi', 'state': 'Uttar Pradesh'},
-    {'name': 'Kolkata', 'state': 'West Bengal'},
-    {'name': 'Bengaluru', 'state': 'Karnataka'},
-    {'name': 'Chennai', 'state': 'Tamil Nadu'},
-    {'name': 'Hyderabad', 'state': 'Telangana'},
-    {'name': 'Udaipur', 'state': 'Rajasthan'},
-    {'name': 'Srinagar', 'state': 'Jammu and Kashmir'},
-    {'name': 'Gangtok', 'state': 'Sikkim'},
-  ];
+  static const List<Map<String, dynamic>> _indianPlaces = DestinationCatalog.places;
 
   final List<Map<String, dynamic>> destinations = [
-    {
-      'name': 'Goa',
-      'subtitle': 'Beaches & Adventure',
-      'image':
-          'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?w=700',
-    },
-    {
-      'name': 'Manali',
-      'subtitle': 'Mountains & Nature',
-      'image':
-          'https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?w=700',
-    },
-    {
-      'name': 'Jaipur',
-      'subtitle': 'Culture & Heritage',
-      'image':
-          'https://images.unsplash.com/photo-1599661046827-dacff0c0f09a?w=700',
-    },
-    {
-      'name': 'Kerala',
-      'subtitle': 'Nature & Backwaters',
-      'image':
-          'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?w=700',
-    },
-  ];
+    'Goa', 'Manali', 'Jaipur', 'Kerala',
+  ].map((name) => DestinationCatalog.places.firstWhere(
+        (place) => place['name'] == name,
+      )).toList();
 
   final List<Map<String, dynamic>> features = [
     {
@@ -103,7 +62,7 @@ class _HomeScreenState extends State<HomeScreen> {
     {
       'icon': Icons.threesixty_rounded,
       'color': Color(0xFF299BC8),
-      'screen': '360Â° Destination View',
+      'screen': '360° Destination View',
     },
     {
       'icon': Icons.traffic_rounded,
@@ -178,7 +137,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
 
     return Scaffold(
-      backgroundColor: background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: PopScope<void>(
           canPop: selectedIndex == 0,
@@ -197,7 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
             selectedIndex = index;
           });
         },
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         selectedItemColor: primary,
         unselectedItemColor: Colors.grey,
         selectedLabelStyle: const TextStyle(
@@ -291,10 +250,10 @@ class _HomeScreenState extends State<HomeScreen> {
                               : 'Hello, $name!',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 23,
                             fontWeight: FontWeight.bold,
-                            color: darkBlue,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         );
                       },
@@ -352,10 +311,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
           Text(
             l10n.whereToGo,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.bold,
-              color: darkBlue,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
 
@@ -388,7 +347,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       color: primary,
                     ),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: Theme.of(context).colorScheme.surface,
               contentPadding: const EdgeInsets.symmetric(
                 vertical: 17,
               ),
@@ -608,10 +567,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   l10n.exploreTravelMind,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.bold,
-                    color: darkBlue,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -667,7 +626,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       gradient: LinearGradient(
                         colors: [
                           featureColor.withValues(alpha: 0.15),
-                          Colors.white,
+                          Theme.of(context).colorScheme.surface,
                         ],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
@@ -718,10 +677,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                   featureTitles[index],
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.bold,
-                                    color: darkBlue,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                     height: 1.25,
                                   ),
                                 ),
@@ -763,10 +722,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   l10n.popularDestinations,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.bold,
-                    color: darkBlue,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -777,7 +736,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Navigator.push(context, MaterialPageRoute(
                     builder: (_) => PopularDestinationsScreen(
                       destinations: _indianPlaces,
-                      images: {for (final d in destinations) d['name'] as String: d['image'] as String},
+                      images: {for (final d in _indianPlaces) d['name'] as String: d['image'] as String},
                     ),
                   ));
                 },
@@ -963,10 +922,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       Text(
                         l10n.adventureCalling,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
-                          color: darkBlue,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -1008,11 +967,11 @@ class FeaturePlaceholderScreen extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F8FF),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(title),
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF17165C),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
       ),
       body: Center(

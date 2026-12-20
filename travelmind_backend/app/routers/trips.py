@@ -1,5 +1,7 @@
 
 import logging
+import json
+import time
 from datetime import date, timedelta
 from typing import Any
 
@@ -20,6 +22,7 @@ from app.core.dependencies import get_current_user
 
 
 logger = logging.getLogger(__name__)
+_DESTINATION_INFO_CACHE: dict[str, tuple[float, dict[str, str]]] = {}
 
 router = APIRouter(
     prefix="/trips",
@@ -93,16 +96,80 @@ async def explore_destination(
         latitude=location["latitude"],
         longitude=location["longitude"],
     )
+    destination_info = await get_destination_information(
+        destination=destination,
+        location=location,
+        places=places.get("places", []),
+    )
     return {
         "destination": destination,
         "location": location,
-        "overview": None,
-        "culture": None,
-        "local_food": None,
-        "best_time_to_visit": None,
-        "travel_tips": None,
+        **destination_info,
         "place_discovery": places,
     }
+
+
+async def get_destination_information(
+    destination: str,
+    location: dict[str, Any],
+    places: list[dict[str, Any]],
+) -> dict[str, str]:
+    """Return optional Gemini context grounded in verified location/place data."""
+    unavailable = {
+        "overview": "",
+        "culture": "",
+        "local_food": "",
+        "best_time_to_visit": "",
+        "travel_tips": "",
+    }
+    api_key = settings.GEMINI_API_KEY
+    if not api_key:
+        return unavailable
+
+    cache_key = f"{destination.casefold()}:{location.get('latitude')}:{location.get('longitude')}"
+    cached = _DESTINATION_INFO_CACHE.get(cache_key)
+    if cached and time.monotonic() - cached[0] < 86400:
+        return cached[1]
+
+    evidence = [
+        {"name": place.get("name"), "category": place.get("category")}
+        for place in places[:30]
+        if isinstance(place, dict)
+    ]
+    prompt = (
+        "Create concise travel-guide fields for this verified Indian location. "
+        "Treat the JSON evidence as the only verified local place data. "
+        "Use general established knowledge for culture, food and seasons only "
+        "when confident; otherwise return an empty string for that field. "
+        "Do not invent venues, prices, hours, events or safety guarantees. "
+        "Return only a JSON object with string keys overview, culture, "
+        "local_food, best_time_to_visit, travel_tips.\nVERIFIED INPUT:\n"
+        + json.dumps({"destination": destination, "location": location, "places": evidence})
+    )
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.2, "maxOutputTokens": 700, "responseMimeType": "application/json"},
+    }
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{settings.GEMINI_MODEL}:generateContent"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(12.0)) as client:
+            response = await client.post(url, headers={"x-goog-api-key": api_key}, json=payload)
+            response.raise_for_status()
+            response_data = response.json()
+        text = response_data["candidates"][0]["content"]["parts"][0]["text"]
+        generated = json.loads(text)
+        result = {
+            key: str(generated.get(key, "")).strip()
+            for key in unavailable
+        }
+        _DESTINATION_INFO_CACHE[cache_key] = (time.monotonic(), result)
+        return result
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
+        logger.info("Optional destination information unavailable for %s", destination)
+        return unavailable
 
 
 # ---------------------------------------------------------

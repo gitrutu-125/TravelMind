@@ -267,13 +267,13 @@ class _LoginScreenState extends State<LoginScreen> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(22),
           ),
-          title: const Text(
-            'Forgot Password?',
-            style: TextStyle(
-              color: darkBlue,
-              fontWeight: FontWeight.bold,
+          title: Text(
+              'Forgot Password?',
+              style: TextStyle(
+                color: Theme.of(dialogContext).colorScheme.onSurface,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -342,11 +342,14 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F8FF),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Container(
         width: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
+        decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          gradient: Theme.of(context).brightness == Brightness.dark
+              ? const LinearGradient(colors: [Color(0xFF171527), Color(0xFF292342)])
+              : const LinearGradient(
             colors: [
               Color(0xFFE9EDFF),
               Color(0xFFF8F0FF),
@@ -374,7 +377,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       height: 85,
                       width: 85,
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.surface,
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
@@ -393,12 +396,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     const SizedBox(height: 17),
 
-                    const Text(
+                    Text(
                       'TravelMind',
                       style: TextStyle(
                         fontSize: 31,
                         fontWeight: FontWeight.w900,
-                        color: darkBlue,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
 
@@ -422,7 +425,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(23),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.surface,
                         borderRadius: BorderRadius.circular(25),
                         boxShadow: [
                           BoxShadow(
@@ -440,10 +443,10 @@ class _LoginScreenState extends State<LoginScreen> {
                             // TITLE
                             Text(
                               isLogin ? 'Login' : 'Create Account',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 25,
                                 fontWeight: FontWeight.bold,
-                                color: darkBlue,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
 
@@ -463,7 +466,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                             // FULL NAME - SIGNUP ONLY
                             if (!isLogin) ...[
-                              _buildLabel('Full Name'),
+                              _buildLabel(context, 'Full Name'),
                               const SizedBox(height: 8),
 
                               TextFormField(
@@ -493,7 +496,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ],
 
                             // EMAIL
-                            _buildLabel('Email Address'),
+                            _buildLabel(context, 'Email Address'),
                             const SizedBox(height: 8),
 
                             TextFormField(
@@ -509,7 +512,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 18),
 
                             // PASSWORD
-                            _buildLabel('Password'),
+                            _buildLabel(context, 'Password'),
                             const SizedBox(height: 8),
 
                             TextFormField(
@@ -557,7 +560,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               const SizedBox(height: 18),
 
                               // CONFIRM PASSWORD
-                              _buildLabel('Confirm Password'),
+                              _buildLabel(context, 'Confirm Password'),
                               const SizedBox(height: 8),
 
                               TextFormField(
@@ -779,13 +782,13 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // FIELD LABEL
-  Widget _buildLabel(String label) {
+  Widget _buildLabel(BuildContext context, String label) {
     return Text(
       label,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
-        color: darkBlue,
+        color: Theme.of(context).colorScheme.onSurface,
       ),
     );
   }

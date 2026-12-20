@@ -77,6 +77,16 @@ class TravelMindApp extends StatelessWidget {
               seedColor: primary,
             ),
             scaffoldBackgroundColor: const Color(0xFFF8F8FF),
+            appBarTheme: const AppBarTheme(
+              backgroundColor: Color(0xFFFFFFFF),
+              foregroundColor: darkBlue,
+              surfaceTintColor: Colors.transparent,
+            ),
+            cardTheme: const CardThemeData(color: Colors.white),
+            inputDecorationTheme: const InputDecorationTheme(
+              filled: true,
+              fillColor: Colors.white,
+            ),
           ),
           darkTheme: ThemeData(
             useMaterial3: true,
@@ -85,6 +95,16 @@ class TravelMindApp extends StatelessWidget {
             colorScheme: ColorScheme.fromSeed(
               seedColor: primary,
               brightness: Brightness.dark,
+            ),
+            appBarTheme: const AppBarTheme(
+              backgroundColor: Color(0xFF1E1B2E),
+              foregroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+            ),
+            cardTheme: const CardThemeData(color: Color(0xFF252236)),
+            inputDecorationTheme: const InputDecorationTheme(
+              filled: true,
+              fillColor: Color(0xFF252236),
             ),
           ),
           themeMode: themeMode,
@@ -240,8 +260,11 @@ class _SplashScreenState extends State<SplashScreen>
     return Scaffold(
       body: Container(
         width: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
+        decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          gradient: Theme.of(context).brightness == Brightness.dark
+              ? const LinearGradient(colors: [Color(0xFF171527), Color(0xFF292342)])
+              : const LinearGradient(
             colors: [
               Color(0xFFDDEAFF),
               Color(0xFFEDE5FF),
@@ -334,24 +357,24 @@ class _SplashScreenState extends State<SplashScreen>
 
                       const SizedBox(height: 22),
 
-                      const Text(
+                      Text(
                         'TravelMind',
                         style: TextStyle(
                           fontSize: 43,
                           fontWeight: FontWeight.w900,
                           letterSpacing: -1.5,
-                          color: Color(0xFF17165C),
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
 
                       const SizedBox(height: 8),
 
-                      const Text(
+                      Text(
                         'Plan. Connect. Travel Safely.',
                         style: TextStyle(
                           fontSize: 16,
                           letterSpacing: 0.5,
-                          color: Color(0xFF555B83),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -594,8 +617,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
+        decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          gradient: Theme.of(context).brightness == Brightness.dark
+              ? const LinearGradient(colors: [Color(0xFF171527), Color(0xFF292342)])
+              : const LinearGradient(
             colors: [
               Color(0xFFF0F1FF),
               Color(0xFFF8F0FF),
@@ -621,10 +647,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       size: 29,
                     ),
                     const SizedBox(width: 8),
-                    const Text(
+                    Text(
                       'TravelMind',
                       style: TextStyle(
-                        color: Color(0xFF17165C),
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontSize: 19,
                         fontWeight: FontWeight.bold,
                       ),
@@ -865,8 +891,8 @@ class OnboardingPage extends StatelessWidget {
           Text(
             data.title,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xFF17165C),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
               fontSize: 27,
               fontWeight: FontWeight.w800,
               height: 1.25,
@@ -878,8 +904,8 @@ class OnboardingPage extends StatelessWidget {
           Text(
             data.description,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xFF73738F),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontSize: 15,
               height: 1.7,
             ),

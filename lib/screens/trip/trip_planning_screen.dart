@@ -15,7 +15,6 @@ class TripPlanningScreen extends StatefulWidget {
 
 class _TripPlanningScreenState extends State<TripPlanningScreen> {
   static const Color primary = Color(0xFF5146C8);
-  static const Color darkBlue = Color(0xFF17165C);
 
   final _formKey = GlobalKey<FormState>();
 
@@ -226,7 +225,7 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F8FF),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: primary,
         foregroundColor: Colors.white,
@@ -240,12 +239,12 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Plan Your Dream Trip ✈️',
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
-                  color: darkBlue,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
 
@@ -297,7 +296,7 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     filled: true,
-                    fillColor: Colors.white,
+                    fillColor: Theme.of(context).colorScheme.surface,
                   ),
                   child: Text(
                     selectedDate == null
@@ -325,7 +324,7 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
                     borderRadius: BorderRadius.circular(14),
                   ),
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: Theme.of(context).colorScheme.surface,
                 ),
                 items: List.generate(
                   15,
@@ -359,7 +358,7 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
                     borderRadius: BorderRadius.circular(14),
                   ),
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: Theme.of(context).colorScheme.surface,
                 ),
                 items: List.generate(
                   10,
@@ -406,7 +405,7 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
                     borderRadius: BorderRadius.circular(14),
                   ),
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: Theme.of(context).colorScheme.surface,
                 ),
                 items: [
                   'Adventure',
@@ -520,10 +519,10 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
       padding: const EdgeInsets.only(bottom: 12),
       child: Text(
         title,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 17,
           fontWeight: FontWeight.bold,
-          color: darkBlue,
+          color: Theme.of(context).colorScheme.onSurface,
         ),
       ),
     );
@@ -548,7 +547,7 @@ class _TripPlanningScreenState extends State<TripPlanningScreen> {
           borderRadius: BorderRadius.circular(14),
         ),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: Theme.of(context).colorScheme.surface,
       ),
       validator: (value) {
         if (value == null || value.trim().isEmpty) {
